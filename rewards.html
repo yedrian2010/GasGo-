@@ -1,1 +1,657 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+
+  <meta name="theme-color" content="#101412">
+
+  <title>GasGo Rewards</title>
+
+  <link rel="icon" href="gasgo-logo.png">
+  <link rel="stylesheet" href="rewards.css?v=1.0.0">
+</head>
+
+<body>
+
+  <!-- HEADER -->
+
+  <header class="rewards-header">
+
+    <a href="index.html" class="back-button"
+       aria-label="Return to GasGo">
+      &#8592;
+    </a>
+
+    <div class="header-brand">
+      <img src="gasgo-logo.png" alt="GasGo">
+      <div>
+        <h1>GasGo Rewards</h1>
+        <p>Drive. Earn. Redeem.</p>
+      </div>
+    </div>
+
+    <span class="demo-badge">DEMO</span>
+
+  </header>
+
+  <main class="rewards-container">
+
+    <!-- MEMBERSHIP CARD -->
+
+    <section class="membership-card">
+
+      <div class="membership-top">
+        <span>AVAILABLE POINTS</span>
+        <span id="membershipTier"
+              class="membership-tier">
+          Bronze
+        </span>
+      </div>
+
+      <div class="points-balance">
+        <span id="totalPoints">0</span>
+        <small>pts</small>
+      </div>
+
+      <div class="level-information">
+        <span id="currentLevel">Bronze</span>
+        <span id="nextLevel">Silver</span>
+      </div>
+
+      <div class="progress-track">
+        <div id="tierProgress"
+             class="progress-fill"
+             style="width: 0%">
+        </div>
+      </div>
+
+      <p id="tierMessage">
+        Earn 1,000 points to reach Silver.
+      </p>
+
+      <div class="membership-stats">
+
+        <div>
+          <span id="lifetimePoints">0</span>
+          <small>Points earned</small>
+        </div>
+
+        <div>
+          <span id="totalRedeemed">0</span>
+          <small>Redeemed</small>
+        </div>
+
+        <div>
+          <span id="pointsMultiplier">1x</span>
+          <small>Multiplier</small>
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- NAVIGATION TABS -->
+
+    <nav class="rewards-tabs"
+         aria-label="Rewards navigation">
+
+      <button type="button"
+              class="tab-button active"
+              data-tab="overview">
+        Overview
+      </button>
+
+      <button type="button"
+              class="tab-button"
+              data-tab="cards">
+        My Cards
+      </button>
+
+      <button type="button"
+              class="tab-button"
+              data-tab="redeem">
+        Redeem
+      </button>
+
+      <button type="button"
+              class="tab-button"
+              data-tab="offers">
+        Offers
+      </button>
+
+      <button type="button"
+              class="tab-button"
+              data-tab="history">
+        History
+      </button>
+
+    </nav>
+
+    <!-- OVERVIEW -->
+
+    <section id="overview"
+             class="tab-panel active">
+
+      <div class="section-heading">
+        <h2>Quick Actions</h2>
+        <p>Make every stop count.</p>
+      </div>
+
+      <div class="quick-actions">
+
+        <button type="button"
+                class="action-card"
+                id="showCardButton">
+          <span class="action-icon">💳</span>
+          <strong>My Rewards Card</strong>
+          <small>View your digital card</small>
+        </button>
+
+        <button type="button"
+                class="action-card"
+                data-open-tab="redeem">
+          <span class="action-icon">🎁</span>
+          <strong>Redeem Points</strong>
+          <small>Explore rewards</small>
+        </button>
+
+        <button type="button"
+                class="action-card"
+                data-open-tab="offers">
+          <span class="action-icon">⚡</span>
+          <strong>Exclusive Offers</strong>
+          <small>Earn more points</small>
+        </button>
+
+        <button type="button"
+                class="action-card"
+                id="showPurchaseButton">
+          <span class="action-icon">⛽</span>
+          <strong>Earn Points</strong>
+          <small>Simulate a purchase</small>
+        </button>
+
+      </div>
+
+      <div class="section-heading">
+        <h2>Featured Rewards</h2>
+
+        <button type="button"
+                class="text-button"
+                data-open-tab="redeem">
+          View All
+        </button>
+      </div>
+
+      <div id="featuredRewards"
+           class="reward-grid">
+      </div>
+
+      <div class="section-heading">
+        <h2>Your Programs</h2>
+      </div>
+
+      <div id="overviewPrograms"
+           class="program-list">
+      </div>
+
+      <div class="section-heading">
+        <h2>Membership Levels</h2>
+      </div>
+
+      <div id="membershipLevels"
+           class="levels-list">
+      </div>
+
+    </section>
+
+    <!-- DIGITAL CARDS -->
+
+    <section id="cards"
+             class="tab-panel"
+             hidden>
+
+      <div class="section-heading">
+        <h2>My Rewards Cards</h2>
+        <p>All your loyalty programs in one place.</p>
+      </div>
+
+      <div id="digitalCards"
+           class="digital-cards">
+      </div>
+
+      <div class="section-heading">
+        <h2>Favorite Gas Station</h2>
+      </div>
+
+      <div class="settings-card">
+
+        <label for="favoriteProgram">
+          Select your favorite brand
+        </label>
+
+        <select id="favoriteProgram">
+          <option value="">Select a brand</option>
+        </select>
+
+        <button type="button"
+                id="saveFavoriteButton"
+                class="primary-button">
+          Save Preference
+        </button>
+
+      </div>
+
+    </section>
+
+    <!-- REWARD CATALOG -->
+
+    <section id="redeem"
+             class="tab-panel"
+             hidden>
+
+      <div class="section-heading">
+        <h2>Rewards Catalog</h2>
+        <p>Turn your points into rewards.</p>
+      </div>
+
+      <div class="search-container">
+
+        <input type="search"
+               id="rewardSearch"
+               placeholder="Search rewards..."
+               aria-label="Search rewards">
+
+      </div>
+
+      <div class="filter-container">
+
+        <label for="programFilter">Program</label>
+
+        <select id="programFilter">
+          <option value="all">All Programs</option>
+        </select>
+
+      </div>
+
+      <div id="categoryFilters"
+           class="category-filters">
+      </div>
+
+      <div class="filter-options">
+
+        <label class="checkbox-label">
+          <input type="checkbox"
+                 id="affordableOnly">
+          Available with my points
+        </label>
+
+        <select id="rewardSort"
+                aria-label="Sort rewards">
+          <option value="featured">Featured</option>
+          <option value="low">Lowest Points</option>
+          <option value="high">Highest Points</option>
+        </select>
+
+      </div>
+
+      <p id="rewardCount"
+         class="results-count">
+      </p>
+
+      <div id="rewardCatalog"
+           class="reward-grid">
+      </div>
+
+    </section>
+
+    <!-- SPECIAL OFFERS -->
+
+    <section id="offers"
+             class="tab-panel"
+             hidden>
+
+      <div class="section-heading">
+        <h2>Exclusive Offers</h2>
+        <p>Discover more ways to earn.</p>
+      </div>
+
+      <div class="offers-banner">
+        <span>⚡</span>
+        <h3>More Stops. More Rewards.</h3>
+        <p>Explore special promotions and bonuses.</p>
+      </div>
+
+      <div id="offersList"
+           class="offers-list">
+      </div>
+
+    </section>
+
+    <!-- TRANSACTION HISTORY -->
+
+    <section id="history"
+             class="tab-panel"
+             hidden>
+
+      <div class="section-heading">
+        <h2>Points History</h2>
+        <p>Track your rewards activity.</p>
+      </div>
+
+      <div class="history-summary">
+
+        <div>
+          <small>Points Earned</small>
+          <strong id="historyEarned">0</strong>
+        </div>
+
+        <div>
+          <small>Points Spent</small>
+          <strong id="historySpent">0</strong>
+        </div>
+
+      </div>
+
+      <select id="historyFilter"
+              aria-label="Filter transaction history">
+        <option value="all">All Transactions</option>
+        <option value="earned">Points Earned</option>
+        <option value="redeemed">Points Redeemed</option>
+      </select>
+
+      <div id="transactionHistory"
+           class="transaction-list">
+      </div>
+
+      <div class="section-heading">
+        <h2>My Redeemed Rewards</h2>
+      </div>
+
+      <div id="redeemedRewards"
+           class="redeemed-list">
+      </div>
+
+    </section>
+
+    <!-- DEMO NOTICE -->
+
+    <section class="demo-notice">
+
+      <strong>Prototype Mode</strong>
+
+      <p>
+        All points, partner programs, offers and
+        rewards are simulated for demonstration.
+        No official partnerships or real monetary
+        benefits are currently available.
+      </p>
+
+      <button type="button"
+              id="resetDemoButton"
+              class="secondary-button">
+        Reset Demo Data
+      </button>
+
+    </section>
+
+  </main>
+
+  <!-- DIGITAL CARD DIALOG -->
+
+  <dialog id="cardModal"
+          class="rewards-modal">
+
+    <button type="button"
+            class="close-modal"
+            data-close-modal="cardModal"
+            aria-label="Close">
+      &times;
+    </button>
+
+    <h2>My Rewards Card</h2>
+
+    <div id="modalCard"
+         class="modal-card">
+
+      <img src="gasgo-logo.png" alt="GasGo">
+
+      <h3 id="cardProgramName">
+        GasGo Rewards
+      </h3>
+
+      <p id="cardMemberName">
+        GasGo Member
+      </p>
+
+      <div id="cardQR"
+           class="qr-container">
+      </div>
+
+      <strong id="memberNumber">
+        GG-00000000
+      </strong>
+
+      <p>Demo membership card</p>
+
+    </div>
+
+    <button type="button"
+            class="primary-button"
+            data-close-modal="cardModal">
+      Done
+    </button>
+
+  </dialog>
+
+  <!-- PURCHASE SIMULATOR -->
+
+  <dialog id="purchaseModal"
+          class="rewards-modal">
+
+    <button type="button"
+            class="close-modal"
+            data-close-modal="purchaseModal"
+            aria-label="Close">
+      &times;
+    </button>
+
+    <h2>Simulate a Purchase</h2>
+
+    <p>Test how points are earned.</p>
+
+    <form id="purchaseForm">
+
+      <label for="purchaseProgram">
+        Gas Station
+      </label>
+
+      <select id="purchaseProgram" required>
+      </select>
+
+      <label for="purchaseFuel">
+        Fuel Type
+      </label>
+
+      <select id="purchaseFuel" required>
+        <option value="regular">Regular</option>
+        <option value="premium">Premium</option>
+        <option value="diesel">Diesel</option>
+      </select>
+
+      <label for="purchaseAmount">
+        Purchase Amount ($)
+      </label>
+
+      <input type="number"
+             id="purchaseAmount"
+             min="1"
+             max="500"
+             step="0.01"
+             placeholder="25.00"
+             required>
+
+      <div class="points-preview">
+
+        <small>Estimated Points</small>
+
+        <strong id="estimatedPoints">
+          0 pts
+        </strong>
+
+      </div>
+
+      <button type="submit"
+              class="primary-button">
+        Simulate & Earn Points
+      </button>
+
+    </form>
+
+  </dialog>
+
+  <!-- REDEMPTION DIALOG -->
+
+  <dialog id="redeemModal"
+          class="rewards-modal">
+
+    <button type="button"
+            class="close-modal"
+            data-close-modal="redeemModal"
+            aria-label="Close">
+      &times;
+    </button>
+
+    <div id="redeemRewardIcon"
+         class="redeem-icon">
+      🎁
+    </div>
+
+    <h2 id="redeemRewardName">
+      Reward
+    </h2>
+
+    <p id="redeemRewardDescription"></p>
+
+    <div class="redemption-summary">
+
+      <div>
+        <span>Required Points</span>
+        <strong id="redeemCost">0</strong>
+      </div>
+
+      <div>
+        <span>Available Points</span>
+        <strong id="redeemBalance">0</strong>
+      </div>
+
+      <div>
+        <span>Remaining Points</span>
+        <strong id="redeemRemaining">0</strong>
+      </div>
+
+    </div>
+
+    <button type="button"
+            id="confirmRedeemButton"
+            class="primary-button">
+      Confirm Redemption
+    </button>
+
+    <button type="button"
+            class="secondary-button"
+            data-close-modal="redeemModal">
+      Cancel
+    </button>
+
+  </dialog>
+
+  <!-- REWARD SUCCESS DIALOG -->
+
+  <dialog id="successModal"
+          class="rewards-modal">
+
+    <div class="success-icon">✓</div>
+
+    <h2>Reward Redeemed!</h2>
+
+    <p id="successRewardName"></p>
+
+    <div class="redemption-code">
+
+      <small>DEMO REDEMPTION CODE</small>
+
+      <strong id="redemptionCode">
+        GG-000000
+      </strong>
+
+    </div>
+
+    <p>
+      This code is for demonstration only.
+    </p>
+
+    <button type="button"
+            class="primary-button"
+            data-close-modal="successModal">
+      Done
+    </button>
+
+  </dialog>
+
+  <!-- NOTIFICATIONS -->
+
+  <div id="toast"
+       class="toast"
+       role="status"
+       aria-live="polite">
+  </div>
+
+  <!-- BOTTOM NAVIGATION -->
+
+  <nav class="bottom-navigation"
+       aria-label="Main navigation">
+
+    <a href="index.html">
+      <span>⌂</span>
+      <small>GasGo Home</small>
+    </a>
+
+    <button type="button"
+            data-open-tab="cards">
+      <span>💳</span>
+      <small>Cards</small>
+    </button>
+
+    <button type="button"
+            class="active"
+            data-open-tab="overview">
+      <span>🎁</span>
+      <small>Rewards</small>
+    </button>
+
+    <button type="button"
+            data-open-tab="offers">
+      <span>⚡</span>
+      <small>Offers</small>
+    </button>
+
+    <button type="button"
+            data-open-tab="history">
+      <span>◷</span>
+      <small>History</small>
+    </button>
+
+  </nav>
+
+  <!-- SCRIPTS -->
+
+  <script src="rewards-data.js?v=1.0.0"></script>
+  <script src="rewards.js?v=1.0.0"></script>
+
+</body>
+</html>
