@@ -1,1 +1,1136 @@
 
+/* =========================================
+   GASGO REWARDS ENGINE
+   Version 1.0.0
+   ========================================= */
+
+(() => {
+  "use strict";
+
+  const DATA = window.GasGoRewardsData;
+
+  if (!DATA) {
+    console.error("GasGo Rewards Data not found.");
+    return;
+  }
+
+  const STORAGE_KEY = "gasgo_rewards_v1";
+
+  const $ = id => document.getElementById(id);
+
+  const format = number =>
+    Number(number).toLocaleString("en-US");
+
+  const program = id =>
+    DATA.programs.find(p => p.id === id);
+
+  const escapeHTML = value =>
+    String(value ?? "").replace(/[&<>"']/g, char => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[char]);
+
+  const uid = () =>
+    globalThis.crypto?.randomUUID?.() ||
+    Date.now().toString(36) +
+    Math.random().toString(36).slice(2);
+
+  let selectedCategory = "all";
+  let selectedReward = null;
+  let toastTimer;
+
+  /* =========================================
+     STORAGE
+     ========================================= */
+
+  function createState() {
+    const balances = {};
+
+    DATA.programs.forEach(p => {
+      balances[p.id] = 0;
+    });
+
+    const bonus = DATA.settings.welcomeBonus;
+
+    balances.gasgo = bonus;
+
+    return {
+      version: 1,
+      memberId: "GG-" +
+        uid().replace(/-/g, "").slice(0, 8).toUpperCase(),
+      balances,
+      favorite: "",
+      lifetimePoints: bonus,
+      annualPoints: bonus,
+      year: new Date().getFullYear(),
+      totalRedeemed: 0,
+      transactions: [{
+        id: uid(),
+        type: "earned",
+        program: "gasgo",
+        title: "Welcome Bonus",
+        points: bonus,
+        date: new Date().toISOString()
+      }],
+      redemptions: []
+    };
+  }
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+
+      if (!raw) return createState();
+
+      const saved = JSON.parse(raw);
+
+      if (
+        saved.version !== 1 ||
+        !saved.balances ||
+        !Array.isArray(saved.transactions) ||
+        !Array.isArray(saved.redemptions)
+      ) {
+        return createState();
+      }
+
+      DATA.programs.forEach(p => {
+        const value = Number(saved.balances[p.id]);
+
+        saved.balances[p.id] =
+          Number.isFinite(value) && value >= 0
+            ? Math.floor(value)
+            : 0;
+      });
+
+      if (saved.year !== new Date().getFullYear()) {
+        saved.year = new Date().getFullYear();
+        saved.annualPoints = 0;
+      }
+
+      return saved;
+
+    } catch (error) {
+      console.warn("Unable to load rewards:", error);
+      return createState();
+    }
+  }
+
+  let state = loadState();
+
+  function saveState() {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(state)
+      );
+    } catch (error) {
+      console.warn("Unable to save rewards:", error);
+      notify("Storage unavailable. Progress may not be saved.", true);
+    }
+  }
+
+  function balance(id) {
+    return Number(state.balances[id]) || 0;
+  }
+
+  function totalBalance() {
+    return DATA.programs.reduce(
+      (sum, p) => sum + balance(p.id), 0
+    );
+  }
+
+  /* =========================================
+     MEMBERSHIP LEVELS
+     ========================================= */
+
+  function getTier() {
+    return [...DATA.tiers]
+      .reverse()
+      .find(t => state.annualPoints >= t.minPoints)
+      || DATA.tiers[0];
+  }
+
+  function getNextTier() {
+    return DATA.tiers.find(
+      t => t.minPoints > state.annualPoints
+    );
+  }
+
+  function renderMembership() {
+    const tier = getTier();
+    const next = getNextTier();
+
+    $("totalPoints").textContent =
+      format(totalBalance());
+
+    $("membershipTier").textContent = tier.name;
+    $("membershipTier").style.color = tier.color;
+
+    $("currentLevel").textContent = tier.name;
+
+    $("nextLevel").textContent =
+      next ? next.name : "Max Level";
+
+    $("lifetimePoints").textContent =
+      format(state.lifetimePoints);
+
+    $("totalRedeemed").textContent =
+      format(state.totalRedeemed);
+
+    $("pointsMultiplier").textContent =
+      tier.multiplier + "x";
+
+    let progress = 100;
+
+    if (next) {
+      progress =
+        ((state.annualPoints - tier.minPoints) /
+        (next.minPoints - tier.minPoints)) * 100;
+
+      $("tierMessage").textContent =
+        format(next.minPoints - state.annualPoints) +
+        " points to reach " + next.name + ".";
+
+    } else {
+      $("tierMessage").textContent =
+        "You reached our highest membership level!";
+    }
+
+    $("tierProgress").style.width =
+      Math.max(0, Math.min(100, progress)) + "%";
+  }
+
+  function renderLevels() {
+    const current = getTier();
+
+    $("membershipLevels").innerHTML =
+      DATA.tiers.map(tier => `
+        <article
+          class="level-card ${
+            current.id === tier.id ? "current" : ""
+          }"
+          style="--tier-color:${tier.color}">
+
+          <div class="level-icon">🏆</div>
+
+          <div class="level-info">
+            <h3>${tier.name}</h3>
+            <p>
+              ${format(tier.minPoints)} annual points
+              ${current.id === tier.id
+                ? " · Current level" : ""}
+            </p>
+          </div>
+
+          <div class="level-multiplier">
+            ${tier.multiplier}x
+          </div>
+
+        </article>
+      `).join("");
+  }
+
+  /* =========================================
+     PROGRAMS
+     ========================================= */
+
+  function renderPrograms() {
+    $("overviewPrograms").innerHTML =
+      DATA.programs.map(p => `
+        <article class="program-card">
+
+          <div class="program-logo"
+               style="--brand-color:${p.color}">
+            ${p.initials}
+          </div>
+
+          <div class="program-info">
+            <h3>${p.name}</h3>
+            <p>${p.description}</p>
+          </div>
+
+          <div class="program-balance">
+            ${format(balance(p.id))} pts
+          </div>
+
+        </article>
+      `).join("");
+  }
+
+  function renderCards() {
+    $("digitalCards").innerHTML =
+      DATA.programs.map(p => `
+        <article class="digital-card"
+                 style="--brand-color:${p.color}">
+
+          <h3>${p.name}</h3>
+
+          <p>
+            ${state.favorite === p.id
+              ? "★ Favorite brand"
+              : "Demo loyalty membership"}
+          </p>
+
+          <div class="card-points">
+            ${format(balance(p.id))} pts
+          </div>
+
+          <button type="button"
+                  data-show-card="${p.id}">
+            View Digital Card
+          </button>
+
+        </article>
+      `).join("");
+  }
+
+  function showCard(id = "gasgo") {
+    const p = program(id);
+
+    if (!p) return;
+
+    $("cardProgramName").textContent = p.name;
+    $("cardMemberName").textContent = "GasGo Member";
+
+    $("memberNumber").textContent =
+      state.memberId + "-" + id.toUpperCase();
+
+    $("modalCard").style.background =
+      `linear-gradient(135deg, ${p.color}66, #101813)`;
+
+    // Demo card identifier.
+    // A real QR system requires additional integration.
+
+    $("cardQR").innerHTML = `
+      <div style="text-align:center;padding:10px">
+        <div style="font-size:44px">💳</div>
+        <strong>DEMO CARD</strong>
+        <p style="color:#333;font-size:11px">
+          QR integration pending
+        </p>
+      </div>
+    `;
+
+    openModal("cardModal");
+  }
+
+  /* =========================================
+     REWARD CATALOG
+     ========================================= */
+
+  function rewardHTML(reward) {
+    const p = program(reward.program);
+    const available = balance(reward.program);
+    const affordable = available >= reward.points;
+
+    return `
+      <article class="reward-card">
+
+        <div class="reward-icon">
+          ${reward.icon}
+        </div>
+
+        <span class="reward-brand">
+          ${p.name}
+        </span>
+
+        <h3>${reward.name}</h3>
+
+        <p>${reward.description}</p>
+
+        <div class="reward-points">
+          ${format(reward.points)} pts
+        </div>
+
+        <button type="button"
+                class="primary-button"
+                data-redeem="${reward.id}"
+                ${affordable ? "" : "disabled"}>
+
+          ${affordable
+            ? "Redeem Reward"
+            : format(reward.points - available) +
+              " pts needed"}
+
+        </button>
+
+      </article>
+    `;
+  }
+
+  function renderFeatured() {
+    const ids = [
+      "gg02", "pu01", "sh04",
+      "gg04", "to03", "tx02"
+    ];
+
+    $("featuredRewards").innerHTML =
+      DATA.rewards
+        .filter(r => ids.includes(r.id))
+        .map(rewardHTML)
+        .join("");
+  }
+
+  function renderCategories() {
+    $("categoryFilters").innerHTML =
+      DATA.categories.map(category => `
+        <button type="button"
+                class="category-chip ${
+                  selectedCategory === category.id
+                    ? "active" : ""
+                }"
+                data-category="${category.id}">
+
+          ${category.icon} ${category.name}
+
+        </button>
+      `).join("");
+  }
+
+  function renderCatalog() {
+    const search =
+      $("rewardSearch").value.toLowerCase().trim();
+
+    const brand = $("programFilter").value;
+    const affordable = $("affordableOnly").checked;
+    const sort = $("rewardSort").value;
+
+    let rewards = DATA.rewards.filter(r => {
+
+      const matchesSearch =
+        `${r.name} ${r.description} ${program(r.program).name}`
+          .toLowerCase().includes(search);
+
+      const matchesProgram =
+        brand === "all" || r.program === brand;
+
+      const matchesCategory =
+        selectedCategory === "all" ||
+        r.category === selectedCategory;
+
+      const matchesBalance =
+        !affordable ||
+        balance(r.program) >= r.points;
+
+      return matchesSearch &&
+        matchesProgram &&
+        matchesCategory &&
+        matchesBalance;
+    });
+
+    if (sort === "low") {
+      rewards.sort((a, b) => a.points - b.points);
+    }
+
+    if (sort === "high") {
+      rewards.sort((a, b) => b.points - a.points);
+    }
+
+    $("rewardCount").textContent =
+      rewards.length + " rewards available";
+
+    $("rewardCatalog").innerHTML =
+      rewards.length
+        ? rewards.map(rewardHTML).join("")
+        : `<div class="empty-state">
+            No matching rewards found.
+           </div>`;
+  }
+
+  /* =========================================
+     SPECIAL OFFERS
+     ========================================= */
+
+  function puertoRicoTime() {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Puerto_Rico",
+      weekday: "short",
+      hour: "numeric",
+      hourCycle: "h23"
+    }).formatToParts(new Date());
+
+    return {
+      day: parts.find(p => p.type === "weekday")?.value,
+      hour: Number(parts.find(p => p.type === "hour")?.value)
+    };
+  }
+
+  function isOfferAvailable(offer) {
+    if (!offer.active) return false;
+
+    const time = puertoRicoTime();
+
+    if (offer.schedule === "weekend") {
+      return ["Sat", "Sun"].includes(time.day);
+    }
+
+    if (offer.schedule === "daily") {
+      return time.hour >= offer.startHour &&
+        time.hour < offer.endHour;
+    }
+
+    return true;
+  }
+
+  function renderOffers() {
+    $("offersList").innerHTML =
+      DATA.offers
+        .filter(offer => offer.active)
+        .map(offer => {
+
+          let status = isOfferAvailable(offer)
+            ? "Available"
+            : "Scheduled";
+
+          if (offer.schedule === "birthday" ||
+              offer.id === "offer05") {
+            status = "Concept";
+          }
+
+          return `
+            <article class="offer-card">
+
+              <div class="offer-icon">
+                ${offer.icon}
+              </div>
+
+              <div class="offer-info">
+
+                <h3>${offer.title}</h3>
+
+                <p>${offer.description}</p>
+
+                <p>${program(offer.program).name}</p>
+
+              </div>
+
+              <span class="offer-status">
+                ${status}
+              </span>
+
+            </article>
+          `;
+        }).join("");
+  }
+
+  /* =========================================
+     PURCHASE SIMULATOR
+     ========================================= */
+
+  function calculatePoints() {
+    const id = $("purchaseProgram").value;
+    const fuel = $("purchaseFuel").value;
+    const amount = Number($("purchaseAmount").value);
+
+    const p = program(id);
+
+    if (!p || id === "gasgo" ||
+        !Number.isFinite(amount) ||
+        amount < 1 || amount > 500) {
+      return { gasgo: 0, partner: 0, total: 0 };
+    }
+
+    const tier = getTier();
+
+    let gasgoMultiplier = 1;
+    let partnerMultiplier = 1;
+    let partnerBonus = 0;
+
+    DATA.offers.forEach(offer => {
+
+      if (!isOfferAvailable(offer)) return;
+
+      if (offer.schedule === "birthday" ||
+          offer.id === "offer05") return;
+
+      if (offer.fuelType &&
+          offer.fuelType !== fuel) return;
+
+      if (offer.program === "gasgo") {
+
+        gasgoMultiplier = Math.max(
+          gasgoMultiplier,
+          offer.multiplier || 1
+        );
+
+      } else if (offer.program === id) {
+
+        partnerMultiplier = Math.max(
+          partnerMultiplier,
+          offer.multiplier || 1
+        );
+
+        partnerBonus += offer.bonusPoints || 0;
+      }
+    });
+
+    const gasgo = Math.floor(
+      amount *
+      DATA.settings.pointsPerDollar *
+      tier.multiplier *
+      gasgoMultiplier
+    );
+
+    const partner = Math.floor(
+      amount *
+      p.pointsPerDollar *
+      tier.multiplier *
+      partnerMultiplier
+    ) + partnerBonus;
+
+    return {
+      gasgo,
+      partner,
+      total: gasgo + partner
+    };
+  }
+
+  function updatePurchasePreview() {
+    const points = calculatePoints();
+
+    $("estimatedPoints").textContent =
+      format(points.total) + " pts";
+
+    $("estimatedPoints").title =
+      `GasGo: ${points.gasgo} | Brand: ${points.partner}`;
+  }
+
+  function addPoints(id, points, title) {
+    if (!program(id) || points <= 0) return;
+
+    state.balances[id] = balance(id) + points;
+
+    state.lifetimePoints += points;
+    state.annualPoints += points;
+
+    state.transactions.unshift({
+      id: uid(),
+      type: "earned",
+      program: id,
+      title,
+      points,
+      date: new Date().toISOString()
+    });
+  }
+
+  function simulatePurchase(event) {
+    event.preventDefault();
+
+    const id = $("purchaseProgram").value;
+    const p = program(id);
+    const amount = Number($("purchaseAmount").value);
+
+    const points = calculatePoints();
+
+    if (!p || points.total <= 0) {
+      notify("Enter a valid purchase amount.", true);
+      return;
+    }
+
+    const oldTier = getTier().id;
+
+    addPoints(
+      "gasgo",
+      points.gasgo,
+      `Fuel purchase at ${p.name}`
+    );
+
+    addPoints(
+      id,
+      points.partner,
+      `$${amount.toFixed(2)} simulated purchase`
+    );
+
+    saveState();
+
+    closeModal("purchaseModal");
+
+    $("purchaseForm").reset();
+
+    renderAll();
+
+    if (getTier().id !== oldTier) {
+      notify("Congratulations! You reached " +
+        getTier().name + "!");
+    } else {
+      notify("You earned " +
+        format(points.total) + " demo points!");
+    }
+  }
+
+  /* =========================================
+     REDEMPTIONS
+     ========================================= */
+
+  function showRedemption(id) {
+    const reward = DATA.rewards.find(r => r.id === id);
+
+    if (!reward) return;
+
+    const available = balance(reward.program);
+
+    if (available < reward.points) {
+      notify("Not enough points in this program.", true);
+      return;
+    }
+
+    selectedReward = reward;
+
+    $("redeemRewardIcon").textContent = reward.icon;
+
+    $("redeemRewardName").textContent = reward.name;
+
+    $("redeemRewardDescription").textContent =
+      reward.description + " — " +
+      program(reward.program).name;
+
+    $("redeemCost").textContent =
+      format(reward.points);
+
+    $("redeemBalance").textContent =
+      format(available);
+
+    $("redeemRemaining").textContent =
+      format(available - reward.points);
+
+    openModal("redeemModal");
+  }
+
+  function confirmRedemption() {
+    const reward = selectedReward;
+
+    if (!reward) return;
+
+    if (balance(reward.program) < reward.points) {
+      notify("Insufficient points.", true);
+      return;
+    }
+
+    selectedReward = null;
+
+    state.balances[reward.program] -= reward.points;
+
+    state.totalRedeemed += reward.points;
+
+    const code = "DEMO-" +
+      uid().replace(/-/g, "").slice(0, 10).toUpperCase();
+
+    const date = new Date().toISOString();
+
+    state.transactions.unshift({
+      id: uid(),
+      type: "redeemed",
+      program: reward.program,
+      title: reward.name,
+      points: reward.points,
+      date
+    });
+
+    state.redemptions.unshift({
+      id: uid(),
+      rewardId: reward.id,
+      name: reward.name,
+      program: reward.program,
+      icon: reward.icon,
+      points: reward.points,
+      code,
+      date
+    });
+
+    saveState();
+
+    closeModal("redeemModal");
+
+    $("successRewardName").textContent = reward.name;
+
+    $("redemptionCode").textContent = code;
+
+    renderAll();
+
+    openModal("successModal");
+  }
+
+  /* =========================================
+     TRANSACTION HISTORY
+     ========================================= */
+
+  function formatDate(date) {
+    return new Date(date).toLocaleString("en-US", {
+      timeZone: "America/Puerto_Rico",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit"
+    });
+  }
+
+  function renderHistory() {
+    $("historyEarned").textContent =
+      format(state.lifetimePoints);
+
+    $("historySpent").textContent =
+      format(state.totalRedeemed);
+
+    const filter = $("historyFilter").value;
+
+    const transactions = state.transactions.filter(t =>
+      filter === "all" || t.type === filter
+    );
+
+    $("transactionHistory").innerHTML =
+      transactions.length
+        ? transactions.map(t => `
+          <article class="transaction-card">
+
+            <div class="transaction-icon">
+              ${t.type === "earned" ? "⚡" : "🎁"}
+            </div>
+
+            <div class="transaction-info">
+
+              <h3>${escapeHTML(t.title)}</h3>
+
+              <p>
+                ${escapeHTML(program(t.program)?.name || "GasGo")}
+                · ${formatDate(t.date)}
+              </p>
+
+            </div>
+
+            <div class="transaction-points ${
+              t.type === "earned" ? "earned" : "redeemed"
+            }">
+
+              ${t.type === "earned" ? "+" : "-"}
+              ${format(t.points)}
+
+            </div>
+
+          </article>
+        `).join("")
+        : `<div class="empty-state">
+            No transactions yet.
+           </div>`;
+
+    $("redeemedRewards").innerHTML =
+      state.redemptions.length
+        ? state.redemptions.map(r => `
+          <article class="redeemed-card">
+
+            <div class="transaction-icon">
+              ${escapeHTML(r.icon)}
+            </div>
+
+            <div class="transaction-info">
+
+              <h3>${escapeHTML(r.name)}</h3>
+
+              <p>${escapeHTML(r.code)}</p>
+
+              <p>${formatDate(r.date)} · Demo only</p>
+
+            </div>
+
+            <strong>
+              ${format(r.points)} pts
+            </strong>
+
+          </article>
+        `).join("")
+        : `<div class="empty-state">
+            Your redeemed rewards will appear here.
+           </div>`;
+  }
+
+  /* =========================================
+     NAVIGATION
+     ========================================= */
+
+  function openTab(id) {
+    if (!["overview", "cards", "redeem",
+          "offers", "history"].includes(id)) return;
+
+    document.querySelectorAll(".tab-panel")
+      .forEach(panel => {
+        const active = panel.id === id;
+        panel.hidden = !active;
+        panel.classList.toggle("active", active);
+      });
+
+    document.querySelectorAll(".tab-button")
+      .forEach(button => {
+        const active = button.dataset.tab === id;
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", active);
+      });
+
+    document.querySelectorAll(
+      ".bottom-navigation [data-open-tab]"
+    ).forEach(button => {
+      button.classList.toggle(
+        "active",
+        button.dataset.openTab === id
+      );
+    });
+
+    if (id === "redeem") renderCatalog();
+    if (id === "history") renderHistory();
+    if (id === "offers") renderOffers();
+
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function openModal(id) {
+    const modal = $(id);
+
+    if (modal && !modal.open) {
+      modal.showModal();
+    }
+  }
+
+  function closeModal(id) {
+    const modal = $(id);
+
+    if (modal?.open) modal.close();
+  }
+
+  /* =========================================
+     NOTIFICATIONS
+     ========================================= */
+
+  function notify(message, error = false) {
+    const toast = $("toast");
+
+    if (!toast) return;
+
+    clearTimeout(toastTimer);
+
+    toast.textContent = message;
+
+    toast.classList.toggle("error", error);
+    toast.classList.add("show");
+
+    toastTimer = setTimeout(() => {
+      toast.classList.remove("show");
+    }, 3500);
+  }
+
+  /* =========================================
+     SETTINGS
+     ========================================= */
+
+  function populateSelects() {
+    const partners = DATA.programs.filter(
+      p => p.id !== "gasgo"
+    );
+
+    const options = partners.map(p => `
+      <option value="${p.id}">
+        ${p.name}
+      </option>
+    `).join("");
+
+    $("favoriteProgram").innerHTML =
+      `<option value="">Select a brand</option>` +
+      options;
+
+    $("favoriteProgram").value = state.favorite;
+
+    $("purchaseProgram").innerHTML = options;
+
+    $("programFilter").innerHTML =
+      `<option value="all">All Programs</option>` +
+      DATA.programs.map(p => `
+        <option value="${p.id}">
+          ${p.name}
+        </option>
+      `).join("");
+  }
+
+  function saveFavorite() {
+    state.favorite = $("favoriteProgram").value;
+
+    saveState();
+    renderCards();
+
+    notify("Favorite brand saved!");
+  }
+
+  function resetDemo() {
+    if (!window.confirm(
+      "Reset all demo points, rewards and history?"
+    )) return;
+
+    state = createState();
+    selectedReward = null;
+    selectedCategory = "all";
+
+    $("rewardSearch").value = "";
+    $("affordableOnly").checked = false;
+    $("rewardSort").value = "featured";
+    $("historyFilter").value = "all";
+
+    populateSelects();
+    saveState();
+    renderAll();
+    openTab("overview");
+
+    notify("Demo data reset successfully.");
+  }
+
+  /* =========================================
+     EVENTS
+     ========================================= */
+
+  function bindEvents() {
+
+    document.addEventListener("click", event => {
+
+      const button = event.target.closest("button");
+
+      if (!button || button.disabled) return;
+
+      if (button.dataset.tab) {
+        openTab(button.dataset.tab);
+      }
+
+      if (button.dataset.openTab) {
+        openTab(button.dataset.openTab);
+      }
+
+      if (button.dataset.showCard) {
+        showCard(button.dataset.showCard);
+      }
+
+      if (button.dataset.redeem) {
+        showRedemption(button.dataset.redeem);
+      }
+
+      if (button.dataset.category) {
+        selectedCategory = button.dataset.category;
+        renderCategories();
+        renderCatalog();
+      }
+
+      if (button.dataset.closeModal) {
+        closeModal(button.dataset.closeModal);
+      }
+    });
+
+    $("showCardButton").addEventListener(
+      "click", () => showCard("gasgo")
+    );
+
+    $("showPurchaseButton").addEventListener(
+      "click", () => {
+        updatePurchasePreview();
+        openModal("purchaseModal");
+      }
+    );
+
+    $("purchaseForm").addEventListener(
+      "submit", simulatePurchase
+    );
+
+    ["purchaseProgram", "purchaseFuel",
+     "purchaseAmount"].forEach(id => {
+      $(id).addEventListener(
+        "input", updatePurchasePreview
+      );
+    });
+
+    $("confirmRedeemButton").addEventListener(
+      "click", confirmRedemption
+    );
+
+    $("saveFavoriteButton").addEventListener(
+      "click", saveFavorite
+    );
+
+    $("rewardSearch").addEventListener(
+      "input", renderCatalog
+    );
+
+    ["programFilter", "affordableOnly",
+     "rewardSort"].forEach(id => {
+      $(id).addEventListener(
+        "change", renderCatalog
+      );
+    });
+
+    $("historyFilter").addEventListener(
+      "change", renderHistory
+    );
+
+    $("resetDemoButton").addEventListener(
+      "click", resetDemo
+    );
+
+    document.querySelectorAll("dialog")
+      .forEach(dialog => {
+        dialog.addEventListener("click", event => {
+          if (event.target === dialog) {
+            const rect = dialog.getBoundingClientRect();
+
+            if (
+              event.clientX < rect.left ||
+              event.clientX > rect.right ||
+              event.clientY < rect.top ||
+              event.clientY > rect.bottom
+            ) {
+              dialog.close();
+            }
+          }
+        });
+      });
+
+    window.addEventListener("storage", event => {
+      if (event.key === STORAGE_KEY) {
+        state = loadState();
+        $("favoriteProgram").value = state.favorite;
+        renderAll();
+      }
+    });
+  }
+
+  /* =========================================
+     RENDER ENGINE
+     ========================================= */
+
+  function renderAll() {
+    renderMembership();
+    renderPrograms();
+    renderCards();
+    renderLevels();
+    renderFeatured();
+    renderCategories();
+    renderCatalog();
+    renderOffers();
+    renderHistory();
+    updatePurchasePreview();
+  }
+
+  function initialize() {
+    populateSelects();
+    bindEvents();
+    renderAll();
+    saveState();
+
+    console.log(
+      "GasGo Rewards Engine V1.0.0 initialized."
+    );
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener(
+      "DOMContentLoaded", initialize
+    );
+  } else {
+    initialize();
+  }
+
+})();
