@@ -954,3 +954,115 @@ html[data-theme="light"] .garage-remove-card {
     border-radius: 12px;
     margin-top: 12px;
 }
+
+
+/* GASGO STATION REVIEWS UI */
+
+.station-review-panel {
+    max-width: 520px;
+    max-height: 85dvh;
+    overflow-y: auto;
+}
+
+.station-review-panel [hidden] {
+    display: none !important;
+}
+
+.station-review-panel label {
+    display: block;
+    margin: 14px 0 6px;
+    font-size: 13px;
+}
+
+.station-review-panel textarea,
+.station-review-panel input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    border-radius: 10px;
+    font: inherit;
+}
+
+.review-rating-field {
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(128,128,128,.15);
+}
+
+.review-star-picker {
+    display: flex;
+    gap: 6px;
+    margin: 5px 0;
+}
+
+.review-star-picker .review-star {
+    flex: 1;
+    padding: 6px 0;
+    min-width: 0;
+    min-height: 44px;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: #87928b;
+    font-size: 32px;
+    cursor: pointer;
+}
+
+.review-star-picker .review-star-active {
+    color: #eab308;
+}
+
+.review-rating-description,
+.review-character-count {
+    font-size: 11px;
+    opacity: .65;
+}
+
+.review-character-count {
+    text-align: right;
+}
+
+#stationRatingSummary {
+    margin-top: 14px;
+    padding: 20px;
+    border-radius: 16px;
+    background: rgba(128,128,128,.08);
+    text-align: center;
+}
+
+.review-average-score {
+    display: block;
+    font-size: 48px;
+    line-height: 1.1;
+}
+
+.review-display-stars {
+    color: #eab308;
+    font-size: 25px;
+    letter-spacing: 3px;
+    margin: 8px 0;
+}
+
+.review-average-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 0;
+    font-size: 13px;
+    border-bottom: 1px solid rgba(128,128,128,.15);
+}
+
+.station-review-item {
+    margin-top: 12px;
+    padding: 14px;
+    border-radius: 15px;
+    border: 1px solid rgba(128,128,128,.3);
+}
+
+#reviewPhotoPreview img {
+    width: 100%;
+    max-height: 280px;
+    object-fit: contain;
+    border-radius: 12px;
+    margin-top: 12px;
+}

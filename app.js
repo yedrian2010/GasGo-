@@ -12382,3 +12382,616 @@ App.openCommunityReports = function(
         list.appendChild(item);
     });
 };
+
+
+/* GASGO STATION REVIEWS V1 */
+
+App.STORAGE.stationReviews = "gasgoStationReviewsV1";
+App.state.stationReviews = [];
+
+App.REVIEW_CATEGORIES = [
+    ["overall", "Overall experience"],
+    ["service", "Customer service"],
+    ["cleanliness", "Cleanliness"],
+    ["safety", "Perceived safety"],
+    ["facilities", "Facilities"]
+];
+
+const reviewsOriginalLocal = App.loadLocalData;
+
+App.loadLocalData = function(...args) {
+    reviewsOriginalLocal.apply(this, args);
+
+    const saved = App.loadStorage(
+        App.STORAGE.stationReviews, []
+    );
+
+    App.state.stationReviews =
+        Array.isArray(saved) ? saved : [];
+};
+
+App.saveStationReviews = function() {
+    return App.saveStorage(
+        App.STORAGE.stationReviews,
+        App.state.stationReviews
+    );
+};
+
+App.getStationReviews = function(id) {
+    return App.state.stationReviews
+        .filter(review =>
+            String(review.stationId) === String(id)
+        )
+        .sort((a,b) =>
+            b.updatedAt.localeCompare(a.updatedAt)
+        );
+};
+
+App.getStationRating = function(id) {
+    const reviews = App.getStationReviews(id);
+
+    if (!reviews.length) return null;
+
+    return reviews.reduce(
+        (total, review) =>
+            total + review.ratings.overall, 0
+    ) / reviews.length;
+};
+
+App.updateReviewButtons = function() {
+    const station = App.state.selectedStation;
+    const button = App.$("gasgoStationReviews");
+
+    if (!button) return;
+
+    button.disabled = !station || station.demo;
+
+    if (button.disabled) {
+        button.textContent = "Station Reviews";
+        return;
+    }
+
+    const reviews = App.getStationReviews(station.id);
+    const rating = App.getStationRating(station.id);
+
+    button.textContent = rating === null
+        ? "Station Reviews (0)"
+        : "Station Reviews - "
+            + rating.toFixed(1)
+            + " / 5 (" + reviews.length + ")";
+};
+
+const reviewsOriginalSheet = App.renderStationSheet;
+
+App.renderStationSheet = function(...args) {
+    try {
+        return reviewsOriginalSheet.apply(this,args);
+    } finally {
+        App.updateReviewButtons();
+    }
+};
+
+App.openStationReviewForm = function(station) {
+    if (!station || station.demo) return;
+
+    App.$("gasgoReviewForm")?.remove();
+
+    const existing =
+        App.getStationReviews(station.id)[0];
+
+    const ratings = {
+        ...(existing?.ratings || {})
+    };
+
+    let photo = existing?.photo || "";
+    let loading = false;
+
+    const overlay = document.createElement("div");
+    overlay.id = "gasgoReviewForm";
+    overlay.className = "garage-remove-overlay";
+    overlay.style.zIndex = "1000000";
+
+    const panel = document.createElement("div");
+    panel.className =
+        "garage-remove-card station-review-panel";
+
+    panel.innerHTML = `
+        <h2>${existing ? "Edit" : "Write"} Review</h2>
+
+        <h3 id="reviewStationName"></h3>
+
+        <div id="reviewRatingFields"></div>
+
+        <label>Your experience</label>
+
+        <textarea id="reviewComment"
+            rows="4"
+            maxlength="500"
+            placeholder="Tell us about your experience.">
+        </textarea>
+
+        <div id="reviewCharacterCount"
+            class="review-character-count">
+        </div>
+
+        <label>Photo (optional)</label>
+
+        <input id="reviewPhotoInput"
+            type="file"
+            accept="image/*">
+
+        <div id="reviewPhotoPreview"></div>
+
+        <button id="reviewRemovePhoto"
+            class="secondary full-button mt-10"
+            hidden>
+            Remove photo
+        </button>
+
+        <div class="community-notice">
+            Reviews are stored on this device.
+            Share your personal experience and avoid
+            including private information in photos.
+        </div>
+
+        <button id="reviewSave"
+            class="primary full-button mt-15">
+            ${existing ? "Save changes" : "Submit review"}
+        </button>
+
+        <button id="reviewCancel"
+            class="secondary full-button mt-10">
+            Cancel
+        </button>
+    `;
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+
+    App.$("reviewStationName").textContent =
+        station.name;
+
+    const fields = App.$("reviewRatingFields");
+
+    App.REVIEW_CATEGORIES.forEach(([key,label]) => {
+        const field = document.createElement("div");
+        field.className = "review-rating-field";
+
+        const title = document.createElement("label");
+
+        title.textContent = label
+            + (key === "overall" ? " *" : "");
+
+        const stars = document.createElement("div");
+        stars.className = "review-star-picker";
+        stars.setAttribute("role", "group");
+        stars.setAttribute("aria-label", label);
+
+        const description = document.createElement("span");
+        description.className = "review-rating-description";
+
+        function renderStars() {
+            const value = ratings[key] || 0;
+
+            [...stars.children].forEach((button,i) => {
+                const selected = i < value;
+
+                button.textContent =
+                    selected ? "★" : "☆";
+
+                button.classList.toggle(
+                    "review-star-active", selected
+                );
+
+                button.setAttribute(
+                    "aria-pressed", String(i + 1 === value)
+                );
+            });
+
+            description.textContent = value
+                ? value + " / 5"
+                : key === "overall"
+                    ? "Required"
+                    : "Optional";
+        }
+
+        for (let i = 1; i <= 5; i++) {
+            const button = document.createElement("button");
+
+            button.type = "button";
+            button.className = "review-star";
+            button.setAttribute(
+                "aria-label", label + ": " + i + " stars"
+            );
+
+            button.onclick = () => {
+                if (key !== "overall"
+                    && ratings[key] === i) {
+                    delete ratings[key];
+                } else {
+                    ratings[key] = i;
+                }
+
+                renderStars();
+            };
+
+            stars.appendChild(button);
+        }
+
+        field.append(title,stars,description);
+        fields.appendChild(field);
+
+        renderStars();
+    });
+
+    const comment = App.$("reviewComment");
+
+    comment.value = existing?.comment || "";
+
+    function updateCharacters() {
+        App.$("reviewCharacterCount").textContent =
+            comment.value.length + " / 500";
+    }
+
+    comment.oninput = updateCharacters;
+    updateCharacters();
+
+    const input = App.$("reviewPhotoInput");
+    const preview = App.$("reviewPhotoPreview");
+    const remove = App.$("reviewRemovePhoto");
+    const save = App.$("reviewSave");
+
+    function renderPhoto() {
+        preview.replaceChildren();
+
+        remove.hidden = !photo;
+
+        if (!photo) return;
+
+        const image = document.createElement("img");
+
+        image.src = photo;
+        image.alt = "Review photo";
+
+        preview.appendChild(image);
+    }
+
+    renderPhoto();
+
+    input.onchange = async () => {
+        const file = input.files?.[0];
+
+        if (!file) return;
+
+        if (!file.type.startsWith("image/")
+            || file.size > 20 * 1024 * 1024) {
+            App.toast("Select a valid image under 20 MB.", "error");
+            return;
+        }
+
+        loading = true;
+        save.disabled = true;
+        remove.disabled = true;
+        input.disabled = true;
+
+        try {
+            const result =
+                await App.resizeGaragePhoto(file);
+
+            if (!overlay.isConnected) return;
+
+            photo = result;
+            renderPhoto();
+
+        } catch (error) {
+            App.toast("Unable to process image.", "error");
+        } finally {
+            loading = false;
+            save.disabled = false;
+            remove.disabled = false;
+            input.disabled = false;
+        }
+    };
+
+    remove.onclick = () => {
+        photo = "";
+        input.value = "";
+        renderPhoto();
+    };
+
+    App.$("reviewCancel").onclick =
+        () => overlay.remove();
+
+    save.onclick = () => {
+        if (loading) return;
+
+        if (!Number.isInteger(ratings.overall)
+            || ratings.overall < 1
+            || ratings.overall > 5) {
+            App.toast("Select an overall rating.", "error");
+            return;
+        }
+
+        const now = new Date().toISOString();
+
+        const review = {
+            id: existing?.id || App.createVehicleId(),
+            stationId: station.id,
+            stationName: station.name,
+            ratings: {...ratings},
+            comment: comment.value.trim().slice(0,500),
+            photo,
+            createdAt: existing?.createdAt || now,
+            updatedAt: now,
+            author: "local-user",
+            verification: "unverified"
+        };
+
+        const previous = [...App.state.stationReviews];
+
+        App.state.stationReviews = [
+            review,
+            ...previous.filter(r =>
+                String(r.stationId) !== String(station.id)
+            )
+        ];
+
+        if (!App.saveStationReviews()) {
+            App.state.stationReviews = previous;
+
+            App.toast(
+                "Unable to save review. Storage may be full.",
+                "error"
+            );
+
+            return;
+        }
+
+        overlay.remove();
+
+        App.updateReviewButtons();
+        App.openStationReviews(station);
+
+        App.toast("Review saved.", "success");
+    };
+};
+
+App.openStationReviews = function(
+    station = App.state.selectedStation
+) {
+    if (!station || station.demo) return;
+
+    App.$("gasgoReviewsDialog")?.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "gasgoReviewsDialog";
+    overlay.className = "garage-remove-overlay";
+
+    const panel = document.createElement("div");
+    panel.className =
+        "garage-remove-card station-review-panel";
+
+    panel.innerHTML = `
+        <h2>Station Reviews</h2>
+
+        <h3 id="reviewsStationName"></h3>
+
+        <div id="stationRatingSummary"></div>
+
+        <button id="writeStationReview"
+            class="primary full-button mt-15">
+            Write a review
+        </button>
+
+        <div class="community-notice">
+            Local reviews only. Ratings reflect personal
+            opinions and do not guarantee station safety.
+        </div>
+
+        <div id="stationReviewsList"></div>
+
+        <button id="closeStationReviews"
+            class="secondary full-button mt-15">
+            Close
+        </button>
+    `;
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+
+    App.$("reviewsStationName").textContent =
+        station.name;
+
+    const reviews = App.getStationReviews(station.id);
+    const average = App.getStationRating(station.id);
+
+    const summary = App.$("stationRatingSummary");
+
+    const score = document.createElement("strong");
+    score.className = "review-average-score";
+    score.textContent =
+        average === null ? "N/A" : average.toFixed(1);
+
+    const stars = document.createElement("div");
+    stars.className = "review-display-stars";
+
+    stars.textContent = average === null
+        ? "☆☆☆☆☆"
+        : "★".repeat(Math.round(average))
+            + "☆".repeat(5 - Math.round(average));
+
+    const count = document.createElement("p");
+    count.className = "muted";
+    count.textContent = reviews.length
+        + (reviews.length === 1 ? " review" : " reviews");
+
+    summary.append(score,stars,count);
+
+    if (reviews.length) {
+        App.REVIEW_CATEGORIES
+            .filter(([key]) => key !== "overall")
+            .forEach(([key,label]) => {
+                const values = reviews
+                    .map(r => r.ratings[key])
+                    .filter(v => Number.isFinite(v)
+                        && v >= 1 && v <= 5);
+
+                const row = document.createElement("div");
+                row.className = "review-average-row";
+
+                const name = document.createElement("span");
+                name.textContent = label;
+
+                const value = document.createElement("strong");
+
+                value.textContent = values.length
+                    ? (values.reduce((a,b) => a+b,0)
+                        / values.length).toFixed(1) + " / 5"
+                    : "N/A";
+
+                row.append(name,value);
+                summary.appendChild(row);
+            });
+    }
+
+    const write = App.$("writeStationReview");
+
+    write.textContent = reviews.length
+        ? "Edit your review"
+        : "Write a review";
+
+    write.onclick = () =>
+        App.openStationReviewForm(station);
+
+    App.$("closeStationReviews").onclick =
+        () => overlay.remove();
+
+    const list = App.$("stationReviewsList");
+
+    if (!reviews.length) {
+        list.innerHTML = `
+            <div class="history-empty">
+                No reviews for this station yet.
+            </div>
+        `;
+        return;
+    }
+
+    reviews.forEach(review => {
+        const item = document.createElement("article");
+        item.className = "station-review-item";
+
+        const title = document.createElement("h3");
+        title.textContent = "Your review";
+
+        const stars = document.createElement("div");
+        stars.className = "review-display-stars";
+
+        const rating = review.ratings.overall;
+
+        stars.textContent = "★".repeat(rating)
+            + "☆".repeat(5-rating);
+
+        const date = document.createElement("p");
+        date.className = "muted mt-10";
+
+        date.textContent = new Date(
+            review.updatedAt
+        ).toLocaleString("en-US", {
+            timeZone: "America/Puerto_Rico",
+            dateStyle: "medium",
+            timeStyle: "short"
+        }) + " AST"
+            + (review.createdAt !== review.updatedAt
+                ? " - Edited" : "");
+
+        item.append(title,stars,date);
+
+        if (review.comment) {
+            const comment = document.createElement("p");
+
+            comment.className = "community-report-notes";
+            comment.textContent = review.comment;
+
+            item.appendChild(comment);
+        }
+
+        if (review.photo?.startsWith("data:image/jpeg;")) {
+            const image = document.createElement("img");
+
+            image.className = "community-report-photo";
+            image.src = review.photo;
+            image.alt = "Review attachment";
+            image.loading = "lazy";
+
+            item.appendChild(image);
+        }
+
+        const remove = document.createElement("button");
+
+        remove.className =
+            "secondary full-button favorite-remove mt-10";
+
+        remove.textContent = "Delete review";
+
+        remove.onclick = () => {
+            if (App.$("gasgoDeleteReview")) return;
+
+            const confirm = document.createElement("div");
+
+            confirm.id = "gasgoDeleteReview";
+            confirm.className = "garage-remove-overlay";
+            confirm.style.zIndex = "1000000";
+
+            confirm.innerHTML = `
+                <div class="garage-remove-card">
+                    <h2>Delete review?</h2>
+
+                    <p class="muted mt-10">
+                        Your rating, comment and photo
+                        will be removed from this device.
+                    </p>
+
+                    <button id="confirmDeleteReview"
+                        class="garage-danger full-button mt-15">
+                        Delete
+                    </button>
+
+                    <button id="cancelDeleteReview"
+                        class="secondary full-button mt-10">
+                        Cancel
+                    </button>
+                </div>
+            `;
+
+            document.body.appendChild(confirm);
+
+            App.$("cancelDeleteReview").onclick =
+                () => confirm.remove();
+
+            App.$("confirmDeleteReview").onclick = () => {
+                const previous = [
+                    ...App.state.stationReviews
+                ];
+
+                App.state.stationReviews =
+                    previous.filter(r => r.id !== review.id);
+
+                if (!App.saveStationReviews()) {
+                    App.state.stationReviews = previous;
+
+                    App.toast("Unable to delete review.", "error");
+                    return;
+                }
+
+                confirm.remove();
+
+                App.updateReviewButtons();
+                App.openStationReviews(station);
+            };
+        };
+
+        item.appendChild(remove);
+        list.appendChild(item);
+    });
+};
