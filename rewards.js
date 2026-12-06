@@ -166,6 +166,12 @@
     $("totalPoints").textContent =
       format(totalBalance());
 
+    /* GASGO POINTS DISPLAY V2 */
+
+    $("totalPointsValue").textContent =
+      DATA.formatPointsValue(totalBalance())
+      + " in estimated demo rewards";
+
     $("membershipTier").textContent = tier.name;
     $("membershipTier").style.color = tier.color;
 
@@ -254,6 +260,10 @@
 
           <div class="program-balance">
             ${format(balance(p.id))} pts
+            <small class="gasgo-points-value">
+              ${DATA.formatPointsValue(balance(p.id))}
+              estimated value
+            </small>
           </div>
 
         </article>

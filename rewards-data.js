@@ -456,3 +456,87 @@ console.log(
   window.GasGoRewardsData.version +
   " loaded successfully."
 );
+
+
+/* GASGO POINTS VALUE V2 */
+
+(() => {
+    const data = window.GasGoRewardsData;
+
+    data.version = "2.0.0";
+
+    data.settings.redemptionPoints = 1000;
+    data.settings.redemptionValue = 3;
+
+    data.pointsToDollars = function(points) {
+        return Math.max(0, Number(points) || 0) * 3 / 1000;
+    };
+
+    data.formatPointsValue = function(points) {
+        return new Intl.NumberFormat("en-US", {
+            style: "currency",
+            currency: "USD"
+        }).format(data.pointsToDollars(points));
+    };
+
+    data.rewards.forEach(reward => {
+        const match = reward.name.match(
+            /\$(\d+(?:\.\d+)?)/
+        );
+
+        if (!match) return;
+
+        const dollars = Number(match[1]);
+
+        reward.points = Math.ceil(
+            dollars * 1000 / 3
+        );
+
+        reward.cashValue = dollars;
+    });
+
+    const gasgoRewards = [
+        {
+            id: "gg-v2-300",
+            program: "gasgo",
+            category: "fuel",
+            name: "$3 Fuel Discount",
+            description: "Save $3 on an eligible fuel purchase.",
+            points: 1000,
+            cashValue: 3,
+            icon: "⛽"
+        },
+        {
+            id: "gg-v2-600",
+            program: "gasgo",
+            category: "fuel",
+            name: "$6 Fuel Discount",
+            description: "Save $6 on an eligible fuel purchase.",
+            points: 2000,
+            cashValue: 6,
+            icon: "⛽"
+        },
+        {
+            id: "gg-v2-1500",
+            program: "gasgo",
+            category: "fuel",
+            name: "$15 Fuel Discount",
+            description: "Save $15 on an eligible fuel purchase.",
+            points: 5000,
+            cashValue: 15,
+            icon: "⛽"
+        },
+        {
+            id: "gg-v2-3000",
+            program: "gasgo",
+            category: "fuel",
+            name: "$30 Fuel Discount",
+            description: "Save $30 on an eligible fuel purchase.",
+            points: 10000,
+            cashValue: 30,
+            icon: "⛽"
+        }
+    ];
+
+    data.rewards.unshift(...gasgoRewards);
+})();

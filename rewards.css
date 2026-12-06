@@ -1384,3 +1384,27 @@ input[type="checkbox"] {
 }
 
 /* END OF GASGO REWARDS CSS */
+
+
+/* GASGO POINTS VALUE STYLE V2 */
+
+.gasgo-points-value {
+    display: block;
+    width: 100%;
+    margin-top: 8px;
+    font-size: 14px !important;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+.gasgo-points-rate {
+    display: block;
+    width: 100%;
+    margin-top: 4px;
+    font-size: 12px !important;
+    opacity: .8;
+}
+
+.points-balance {
+    flex-wrap: wrap;
+}
