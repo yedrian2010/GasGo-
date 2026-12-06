@@ -8823,3 +8823,112 @@ App.skipOnboarding = function (...args) {
     App.updateVehicleAvailability();
     return result;
 };
+
+
+/* GASGO MULTI VEHICLE STORAGE V1 */
+
+App.STORAGE.garage = "gasgoGarageV1";
+
+App.state.garage = {
+    version: 1,
+    activeVehicleId: null,
+    vehicles: [],
+    purchasedSlots: 0
+};
+
+App.getGarageCapacity = function () {
+    return 2 + App.state.garage.purchasedSlots;
+};
+
+App.createVehicleId = function () {
+    return globalThis.crypto?.randomUUID?.() ||
+        "vehicle-" + Date.now() + "-" +
+        Math.random().toString(36).slice(2);
+};
+
+App.saveGarage = function () {
+    return App.saveStorage(
+        App.STORAGE.garage,
+        App.state.garage
+    );
+};
+
+App.syncActiveVehicle = function () {
+    if (!App.hasVehicle()) return;
+
+    const garage = App.state.garage;
+
+    let id = garage.activeVehicleId;
+
+    if (!id) {
+        id = App.createVehicleId();
+        garage.activeVehicleId = id;
+    }
+
+    const index = garage.vehicles.findIndex(
+        v => v.id === id
+    );
+
+    const vehicle = {
+        ...App.state.vehicle,
+        id
+    };
+
+    if (index >= 0) {
+        garage.vehicles[index] = vehicle;
+    } else {
+        garage.vehicles.push(vehicle);
+    }
+
+    App.saveGarage();
+};
+
+const garageOriginalLoad = App.loadLocalData;
+
+App.loadLocalData = function (...args) {
+    garageOriginalLoad.apply(this, args);
+
+    const saved = App.loadStorage(
+        App.STORAGE.garage,
+        null
+    );
+
+    if (saved && Array.isArray(saved.vehicles)) {
+        App.state.garage = {
+            version: 1,
+            activeVehicleId: saved.activeVehicleId || null,
+            vehicles: saved.vehicles,
+            purchasedSlots: Math.max(
+                0,
+                Math.floor(Number(saved.purchasedSlots) || 0)
+            )
+        };
+    }
+
+    const active = App.state.garage.vehicles.find(
+        v => v.id === App.state.garage.activeVehicleId
+    );
+
+    if (active) {
+        App.state.vehicle = {
+            ...App.DEFAULT_VEHICLE,
+            ...active
+        };
+    } else if (App.hasVehicle()) {
+        App.syncActiveVehicle();
+    }
+};
+
+const garageOriginalSaveStorage = App.saveStorage;
+
+App.saveStorage = function (key, value) {
+    const result = garageOriginalSaveStorage.call(
+        this, key, value
+    );
+
+    if (result && key === App.STORAGE.vehicle) {
+        App.syncActiveVehicle();
+    }
+
+    return result;
+};
