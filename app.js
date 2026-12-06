@@ -1495,88 +1495,28 @@ App.shouldShowOnboarding = function () {
 
 
 App.prepareOnboarding = function () {
+  const year = App.$("onboardingYear");
+  const make = App.$("onboardingMake");
+  const model = App.$("onboardingModel");
 
-  const year =
-    App.$("onboardingYear");
-
-  const make =
-    App.$("onboardingMake");
-
-  const model =
-    App.$("onboardingModel");
-
-
-  /*
-    Sonic 2015 is a verified record in vehicles.js V3,
-    which also gives us an easy reference for testing
-    automatic tank detection.
-  */
-
-  App.populateYearSelect(
-    year,
-    2015
-  );
-
+  App.populateYearSelect(year);
 
   if (year) {
-    year.value = "2015";
+    year.add(new Option("Select year", ""), 0);
+    year.value = "";
   }
 
-
-  App.populateMakeSelect(
-    make,
-    2015,
-    "Chevrolet"
-  );
-
-
-  if (
-    make &&
-    Array.from(
-      make.options
-    ).some(
-      option =>
-        option.value ===
-        "Chevrolet"
-    )
-  ) {
-
-    make.value =
-      "Chevrolet";
-
+  if (make) {
+    make.innerHTML = '<option value="">Select make</option>';
   }
 
-
-  App.populateModelSelect(
-    2015,
-    "Chevrolet",
-    model,
-    "Sonic"
-  );
-
-
-  if (
-    model &&
-    Array.from(
-      model.options
-    ).some(
-      option =>
-        option.value ===
-        "Sonic"
-    )
-  ) {
-
-    model.value = "Sonic";
-
+  if (model) {
+    model.innerHTML = '<option value="">Select model</option>';
   }
-
 
   App.updateOnboardingVehicleSpec();
-
   App.updateOnboardingPowertrain();
-
   App.updateOnboardingSliderLabels();
-
 };
 
 
@@ -8738,3 +8678,48 @@ if (
   App.init();
 
 }
+
+
+/* GASGO ONBOARDING DEPENDENT SELECTS */
+
+App.updateOnboardingYear = function () {
+    const year = App.$("onboardingYear");
+    const make = App.$("onboardingMake");
+    const model = App.$("onboardingModel");
+
+    if (!year || !make || !model) return;
+
+    make.innerHTML = '<option value="">Select make</option>';
+    model.innerHTML = '<option value="">Select model</option>';
+
+    if (year.value) {
+        App.populateMakeSelect(make, Number(year.value));
+        make.add(new Option("Select make", ""), 0);
+        make.value = "";
+    }
+
+    App.updateOnboardingVehicleSpec();
+};
+
+App.updateOnboardingModels = function () {
+    const year = App.$("onboardingYear");
+    const make = App.$("onboardingMake");
+    const model = App.$("onboardingModel");
+
+    if (!year || !make || !model) return;
+
+    model.innerHTML = '<option value="">Select model</option>';
+
+    if (year.value && make.value) {
+        App.populateModelSelect(
+            Number(year.value),
+            make.value,
+            model
+        );
+
+        model.add(new Option("Select model", ""), 0);
+        model.value = "";
+    }
+
+    App.updateOnboardingVehicleSpec();
+};
