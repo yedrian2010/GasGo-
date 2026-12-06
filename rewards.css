@@ -957,7 +957,7 @@ input[type="checkbox"] {
   overflow-y: auto;
   padding: 28px;
   color: var(--text);
-  background: #151d18;
+  background: var(--theme-control-0, #151d18);
   border: 1px solid var(--border);
   border-radius: 25px;
   box-shadow: 0 25px 100px #0009;
@@ -1171,7 +1171,7 @@ input[type="checkbox"] {
   padding: 15px 22px;
   border: 1px solid var(--green);
   border-radius: 15px;
-  background: #203c29;
+  background: var(--theme-reward-green-1, #203c29);
   color: var(--text);
   box-shadow: 0 10px 30px #0006;
   font-size: 13px;
@@ -1190,7 +1190,7 @@ input[type="checkbox"] {
 
 .toast.error {
   border-color: var(--danger);
-  background: #412020;
+  background: var(--theme-reward-red-2, #412020);
 }
 
 /* BOTTOM NAVIGATION */
@@ -1203,7 +1203,7 @@ input[type="checkbox"] {
   z-index: 40;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  background: rgba(15, 21, 17, .96);
+  background: var(--theme-rewards-overlay-3, rgba(15, 21, 17, .96));
   backdrop-filter: blur(20px);
   border-top: 1px solid var(--border);
   padding: 12px 8px;

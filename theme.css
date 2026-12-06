@@ -1,0 +1,249 @@
+/* GASGO APPEARANCE SYSTEM */
+
+:root[data-theme="light"] {
+    --green: #00c853;
+    --green-light: #32e87d;
+    --green-dark: #007d38;
+    --green-soft: rgba(0, 160, 70, 0.10);
+
+    --bg: #f2f5f3;
+    --bg-soft: #e9eeeb;
+
+    --card: #ffffff;
+    --card-2: #f4f7f5;
+    --card-3: #e8eeea;
+
+    --border: #dce4df;
+    --border-light: #cbd7cf;
+
+    --text: #142019;
+    --muted: #53645a;
+    --muted-2: #65746b;
+
+    --yellow: #946200;
+    --orange: #b45309;
+    --red: #c62828;
+    --blue: #1769aa;
+
+    --shadow: 0 6px 24px rgba(20, 40, 28, 0.07);
+
+    /* Rewards */
+    --background: #f2f5f3;
+    --surface: #ffffff;
+    --surface-light: #e8eeea;
+    --danger: #c62828;
+    --gold: #946200;
+
+    color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+}
+
+/* APPEARANCE SETTINGS */
+
+.gasgo-theme-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.gasgo-theme-option {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 92px;
+    padding: 12px 6px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--card-2);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.gasgo-theme-option svg {
+    width: 24px;
+    height: 24px;
+    stroke: currentColor;
+    fill: none;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.gasgo-theme-option.active {
+    border-color: var(--green);
+    background: var(--green-soft);
+    color: var(--green-light);
+}
+
+[data-theme="light"] .gasgo-theme-option.active {
+    color: var(--green-dark);
+}
+
+.gasgo-theme-option:active {
+    transform: scale(0.97);
+}
+
+.gasgo-theme-description {
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+/* REWARDS LIGHT HEADER */
+
+[data-theme="light"] .rewards-header {
+    background: rgba(242, 245, 243, 0.96);
+}
+
+/* GASGO ADAPTIVE SURFACES */
+:root[data-theme="light"] {
+    --theme-panel-0: #ffffff;
+    --theme-control-1: #eef3ef;
+    --theme-input-2: #f5f8f6;
+    --theme-control-3: #eef3ef;
+    --theme-raised-4: #dce5df;
+    --theme-raised-5: #dce5df;
+    --theme-raised-6: #dce5df;
+    --theme-panel-7: #ffffff;
+    --theme-control-8: #eef3ef;
+    --theme-overlay-9: rgba(255, 255, 255, 0.97);
+    --theme-navigation-10: rgba(242, 245, 243, 0.95);
+    --theme-control-0: #eef3ef;
+    --theme-reward-green-1: #d9f4e3;
+    --theme-reward-red-2: #fce2e2;
+    --theme-rewards-overlay-3: rgba(255, 255, 255, 0.96);
+}
+
+/* GASGO APPEARANCE SELECTOR */
+
+.gasgo-theme-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 16px;
+}
+
+.gasgo-theme-option {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 92px;
+    padding: 12px 6px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--card-2);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    transition: background .2s, border-color .2s;
+}
+
+.gasgo-theme-option.active {
+    border-color: var(--green);
+    background: var(--green-soft);
+    color: var(--green);
+}
+
+.gasgo-theme-symbol {
+    font-size: 26px;
+    line-height: 1.2;
+}
+
+/* GASGO LIGHT MODE FIXES */
+
+html[data-theme="light"] .leaflet-tile-pane,
+html[data-theme="light"] .leaflet-tile {
+    filter: none !important;
+}
+
+html[data-theme="light"] .leaflet-container {
+    background: #e8eeea !important;
+}
+
+html[data-theme="light"] .gasgo-map-legend {
+    background: rgba(255,255,255,.96) !important;
+    color: #142019 !important;
+    border: 1px solid #dce5df !important;
+    box-shadow: 0 4px 16px rgba(0,0,0,.10);
+}
+
+html[data-theme="light"] .gasgo-legend-title {
+    color: #008c45 !important;
+}
+
+html[data-theme="light"] .gasgo-legend-row,
+html[data-theme="light"] .gasgo-legend-average,
+html[data-theme="light"] .gasgo-legend-average strong {
+    color: #142019 !important;
+}
+
+html[data-theme="light"] .toast {
+    background: #ffffff !important;
+    color: #142019 !important;
+    border: 1px solid #dce5df;
+    box-shadow: 0 6px 24px rgba(0,0,0,.12);
+}
+
+html[data-theme="light"] .toast.success {
+    border-color: #00c853 !important;
+}
+
+html[data-theme="light"] .toast.error {
+    border-color: #ff6464 !important;
+}
+
+
+/* GASGO MAP AND SMART STOP LIGHT MODE */
+
+html[data-theme="light"] .gasgo-dark-map-tiles {
+    filter: none !important;
+}
+
+html[data-theme="light"] .gasgo-range-status {
+    background: #ffffff !important;
+    border-color: #dce5df;
+    box-shadow: 0 4px 16px rgba(0,0,0,.06);
+}
+
+html[data-theme="light"] .gasgo-range-status-icon,
+html[data-theme="light"] .gasgo-range-stats > div,
+html[data-theme="light"] .gasgo-range-stop {
+    background: #eef3ef !important;
+    border-color: #dce5df !important;
+    color: #142019 !important;
+}
+
+html[data-theme="light"] .gasgo-range-status-copy strong,
+html[data-theme="light"] .gasgo-range-status-range strong,
+html[data-theme="light"] .gasgo-range-stats strong,
+html[data-theme="light"] .gasgo-range-stop strong,
+html[data-theme="light"] .gasgo-safer-stop strong {
+    color: #142019 !important;
+}
+
+html[data-theme="light"] .gasgo-range-status-copy span,
+html[data-theme="light"] .gasgo-range-stats span {
+    color: #53645a !important;
+}
+
+html[data-theme="light"] .gasgo-safer-stop {
+    background: #e5f5eb !important;
+    color: #142019 !important;
+}
+
+html[data-theme="light"] .leaflet-control-zoom a {
+    background: #ffffff !important;
+    color: #142019 !important;
+    border-color: #dce5df !important;
+}

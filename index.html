@@ -142,6 +142,8 @@
   </style>
 
 <link rel="stylesheet" href="splash.css">
+    <link rel="stylesheet" href="theme.css">
+    <script src="theme.js"></script>
 </head>
 
 
@@ -1854,7 +1856,47 @@
       </div>
 
 
-      <article class="card gasgo-reset-card">
+
+<article class="card" id="gasgo-appearance">
+    <strong>Appearance</strong>
+
+    <p class="muted mt-8">
+        Customize your GasGo experience.
+    </p>
+
+    <div class="gasgo-theme-options">
+
+        <button type="button"
+            class="gasgo-theme-option"
+            data-theme-option="light"
+            aria-pressed="false"
+            onclick="GasGoTheme.setMode('light')">
+            <span class="gasgo-theme-symbol">&#9728;</span>
+            <span>Light</span>
+        </button>
+
+        <button type="button"
+            class="gasgo-theme-option"
+            data-theme-option="dark"
+            aria-pressed="false"
+            onclick="GasGoTheme.setMode('dark')">
+            <span class="gasgo-theme-symbol">&#9790;</span>
+            <span>Dark</span>
+        </button>
+
+        <button type="button"
+            class="gasgo-theme-option"
+            data-theme-option="system"
+            aria-pressed="false"
+            onclick="GasGoTheme.setMode('system')">
+            <span class="gasgo-theme-symbol">&#9881;</span>
+            <span>System</span>
+        </button>
+
+    </div>
+</article>
+
+<article class="card gasgo-reset-card">
 
         <div class="row-start">
 
