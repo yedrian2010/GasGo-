@@ -485,51 +485,567 @@
     return true;
   }
 
-  function renderOffers() {
-    $("offersList").innerHTML =
-      DATA.offers
-        .filter(offer => offer.active)
-        .map(offer => {
 
-          let status = isOfferAvailable(offer)
-            ? "Available"
-            : "Scheduled";
+  /* GASGO PROMOTIONS V1 */
 
-          if (offer.schedule === "birthday" ||
-              offer.id === "offer05") {
-            status = "Concept";
-          }
+  const PROMOTIONS = [
+    {
+      id: "weekend-v1",
+      name: "Weekend Boost",
+      description:
+        "Double points on weekend purchases.",
+      multiplier: 2,
+      bonus: 0,
+      limit: 2,
+      weekly: true,
+      weekend: true,
+      minimum: 10,
+      icon: "⚡"
+    },
+    {
+      id: "triple-v1",
+      name: "Triple Points",
+      description:
+        "Triple points on one eligible purchase.",
+      multiplier: 3,
+      bonus: 0,
+      limit: 1,
+      duration: 7,
+      minimum: 20,
+      icon: "🔥"
+    },
+    {
+      id: "gasgo100-v1",
+      name: "GasGo Bonus",
+      description:
+        "Earn 100 additional points.",
+      multiplier: 1,
+      bonus: 100,
+      limit: 1,
+      code: "GASGO100",
+      minimum: 10,
+      icon: "🎁"
+    },
+    {
+      id: "gold-v1",
+      name: "Gold Exclusive",
+      description:
+        "Double points for Gold and Platinum members.",
+      multiplier: 2,
+      bonus: 0,
+      limit: 1,
+      duration: 30,
+      minimum: 20,
+      tiers: ["gold","platinum"],
+      icon: "👑"
+    }
+  ];
 
-          return `
-            <article class="offer-card">
+  function promotionDateParts(date = new Date()) {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Puerto_Rico",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      weekday: "short"
+    }).formatToParts(date);
 
-              <div class="offer-icon">
-                ${offer.icon}
-              </div>
-
-              <div class="offer-info">
-
-                <h3>${offer.title}</h3>
-
-                <p>${offer.description}</p>
-
-                <p>${program(offer.program).name}</p>
-
-              </div>
-
-              <span class="offer-status">
-                ${status}
-              </span>
-
-            </article>
-          `;
-        }).join("");
+    return Object.fromEntries(
+      parts.map(item => [item.type,item.value])
+    );
   }
 
-  /* =========================================
-     PURCHASE SIMULATOR
-     ========================================= */
+  function promotionWeek(date = new Date()) {
+    const parts = promotionDateParts(date);
 
+    const day = new Date(Date.UTC(
+      Number(parts.year),
+      Number(parts.month) - 1,
+      Number(parts.day)
+    ));
+
+    const offset = (day.getUTCDay() + 6) % 7;
+
+    day.setUTCDate(day.getUTCDate() - offset);
+
+    return day.toISOString().slice(0,10);
+  }
+
+  function promotionState() {
+    if (!state.promotions ||
+        typeof state.promotions !== "object") {
+
+      state.promotions = {
+        active: null,
+        unlocked: [],
+        startedAt: new Date().toISOString()
+      };
+    }
+
+    if (!Array.isArray(state.promotions.unlocked)) {
+      state.promotions.unlocked = [];
+    }
+
+    return state.promotions;
+  }
+
+  function promotionRemaining(promo) {
+    const week = promotionWeek();
+
+    const used = getPurchaseRecords().filter(
+      record =>
+        record.promotionId === promo.id &&
+        ["pending","approved"].includes(
+          record.status
+        ) &&
+        (!promo.weekly ||
+          record.promotionWeek === week)
+    ).length;
+
+    return Math.max(0,promo.limit - used);
+  }
+
+  function promotionExpires(promo) {
+    if (!promo.duration) return null;
+
+    return new Date(
+      new Date(
+        promotionState().startedAt
+      ).getTime() +
+      promo.duration * 86400000
+    );
+  }
+
+  function promotionEligibility(promo, amount) {
+    if (!promo) return "No promotion selected";
+
+    if (promo.code &&
+        !promotionState().unlocked.includes(
+          promo.id
+        )) {
+      return "Enter promo code";
+    }
+
+    if (promo.tiers &&
+        !promo.tiers.includes(getTier().id)) {
+      return "Membership required";
+    }
+
+    const expires = promotionExpires(promo);
+
+    if (expires && Date.now() >= expires.getTime()) {
+      return "Expired";
+    }
+
+    if (promo.weekend &&
+        !["Sat","Sun"].includes(
+          promotionDateParts().weekday
+        )) {
+      return "Available on weekends";
+    }
+
+    if (promotionRemaining(promo) <= 0) {
+      return "Usage limit reached";
+    }
+
+    if (amount !== undefined &&
+        amount < promo.minimum) {
+
+      return "Minimum purchase $" + promo.minimum;
+    }
+
+    return "";
+  }
+
+  function activePromotion() {
+    return PROMOTIONS.find(
+      promo =>
+        promo.id === promotionState().active
+    ) || null;
+  }
+
+  function savePromotion(previous) {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(state)
+      );
+
+      return true;
+
+    } catch (error) {
+      state = previous;
+
+      notify("Unable to save promotion.",true);
+
+      return false;
+    }
+  }
+
+  function activatePromotion(id) {
+    state = loadState();
+
+    const previous = JSON.parse(
+      JSON.stringify(state)
+    );
+
+    const settings = promotionState();
+
+    if (settings.active === id) {
+
+      settings.active = null;
+
+      if (!savePromotion(previous)) return;
+
+      renderAll();
+
+      notify("Promotion removed.");
+      return;
+    }
+
+    const promo = PROMOTIONS.find(
+      item => item.id === id
+    );
+
+    const reason = promotionEligibility(promo);
+
+    if (reason) {
+      notify(reason,true);
+      renderAll();
+      return;
+    }
+
+    settings.active = id;
+
+    if (!savePromotion(previous)) return;
+
+    renderAll();
+
+    notify(promo.name + " activated!");
+  }
+
+  function unlockPromotionCode() {
+    const field = $("gasgoPromoCode");
+
+    const code = field.value.trim().toUpperCase();
+
+    state = loadState();
+
+    const promo = PROMOTIONS.find(
+      item => item.code === code
+    );
+
+    if (!promo) {
+      notify("Invalid promo code.",true);
+      return;
+    }
+
+    const previous = JSON.parse(
+      JSON.stringify(state)
+    );
+
+    const settings = promotionState();
+
+    if (settings.unlocked.includes(promo.id)) {
+      notify("Promo code already unlocked.",true);
+      return;
+    }
+
+    settings.unlocked.push(promo.id);
+
+    if (!savePromotion(previous)) return;
+
+    field.value = "";
+
+    renderAll();
+
+    notify("Promo code unlocked. Activate your offer.");
+  }
+
+  function updatePromotionCountdowns() {
+    document.querySelectorAll(
+      "[data-promo-expiration]"
+    ).forEach(element => {
+
+      const remaining = Math.max(
+        0,
+        Number(element.dataset.promoExpiration)
+        - Date.now()
+      );
+
+      if (!remaining) {
+        element.textContent = "Expired";
+        return;
+      }
+
+      const seconds = Math.floor(remaining / 1000);
+
+      const days = Math.floor(seconds / 86400);
+      const hours = Math.floor(seconds / 3600) % 24;
+      const minutes = Math.floor(seconds / 60) % 60;
+      const secs = seconds % 60;
+
+      element.textContent =
+        days + "d " +
+        String(hours).padStart(2,"0") + "h " +
+        String(minutes).padStart(2,"0") + "m " +
+        String(secs).padStart(2,"0") + "s";
+    });
+  }
+
+  function renderOffers() {
+    const container = $("offersList");
+
+    const settings = promotionState();
+
+    container.replaceChildren();
+
+    const notice = document.createElement("p");
+
+    notice.className = "promo-note";
+
+    notice.textContent =
+      "Demo campaigns. Activate one promotion " +
+      "before submitting a purchase.";
+
+    container.appendChild(notice);
+
+    const codeBox = document.createElement("form");
+
+    codeBox.className = "promo-code-box";
+
+    codeBox.innerHTML = `
+      <h3>Have a promo code?</h3>
+
+      <input id="gasgoPromoCode"
+             type="text"
+             maxlength="30"
+             placeholder="Enter promo code"
+             autocomplete="off"
+             required>
+
+      <button type="submit"
+              class="promo-button">
+        Apply code
+      </button>
+    `;
+
+    codeBox.onsubmit = event => {
+      event.preventDefault();
+      unlockPromotionCode();
+    };
+
+    container.appendChild(codeBox);
+
+    PROMOTIONS.forEach(promo => {
+
+      const card = document.createElement("article");
+
+      card.className = "promo-card";
+
+      const reason = promotionEligibility(promo);
+
+      const active = settings.active === promo.id;
+
+      const expires = promotionExpires(promo);
+
+      const title = document.createElement("h3");
+
+      title.textContent =
+        promo.icon + " " + promo.name;
+
+      const benefit = document.createElement("strong");
+
+      benefit.className = "promo-benefit";
+
+      benefit.textContent =
+        promo.bonus
+          ? "+" + promo.bonus + " POINTS"
+          : promo.multiplier + "X POINTS";
+
+      const description = document.createElement("p");
+
+      description.textContent = promo.description;
+
+      const minimum = document.createElement("p");
+
+      minimum.className = "promo-note";
+
+      minimum.textContent =
+        "Minimum purchase: $" + promo.minimum;
+
+      const remaining = document.createElement("p");
+
+      remaining.className = "promo-note";
+
+      remaining.textContent =
+        promotionRemaining(promo) +
+        " of " + promo.limit +
+        " uses remaining" +
+        (promo.weekly ? " this week" : "");
+
+      card.append(
+        title,benefit,description,minimum,remaining
+      );
+
+      if (expires) {
+        const timer = document.createElement("p");
+
+        timer.className = "promo-countdown";
+
+        timer.dataset.promoExpiration =
+          expires.getTime();
+
+        card.appendChild(timer);
+      }
+
+      const status = document.createElement("p");
+
+      status.className = "promo-note";
+
+      status.textContent =
+        reason || (active ? "Activated" : "Available");
+
+      card.appendChild(status);
+
+      const button = document.createElement("button");
+
+      button.type = "button";
+
+      button.className = active
+        ? "promo-secondary"
+        : "promo-button";
+
+      button.disabled = Boolean(reason) && !active;
+
+      button.textContent = active
+        ? "Remove active offer"
+        : "Activate offer";
+
+      button.onclick = () =>
+        activatePromotion(promo.id);
+
+      card.appendChild(button);
+
+      container.appendChild(card);
+    });
+
+    const history = document.createElement("section");
+
+    history.className = "promo-history";
+
+    const heading = document.createElement("h3");
+
+    heading.textContent = "Promotion History";
+
+    history.appendChild(heading);
+
+    const records = getPurchaseRecords().filter(
+      record => record.promotionId
+    );
+
+    if (!records.length) {
+      const empty = document.createElement("p");
+
+      empty.className = "promo-note";
+
+      empty.textContent =
+        "No promotions used yet.";
+
+      history.appendChild(empty);
+    }
+
+    records.forEach(record => {
+      const row = document.createElement("article");
+
+      row.className = "promo-history-row";
+
+      const name = document.createElement("strong");
+
+      name.textContent = record.promotionName;
+
+      const details = document.createElement("p");
+
+      details.textContent =
+        record.status.charAt(0).toUpperCase() +
+        record.status.slice(1) +
+        " · $" + Number(record.amount).toFixed(2) +
+        " · " +
+        format(record.promotionBonus || 0) +
+        " bonus pts";
+
+      const date = document.createElement("small");
+
+      date.textContent = formatDate(record.createdAt);
+
+      row.append(name,details,date);
+
+      history.appendChild(row);
+    });
+
+    container.appendChild(history);
+
+    updatePromotionCountdowns();
+  }
+
+  function renderPurchasePromotion(points) {
+    const preview = $("gasgoPurchaseValue");
+
+    if (!preview) return;
+
+    let box = $("gasgoPurchasePromotion");
+
+    if (!box) {
+      box = document.createElement("div");
+
+      box.id = "gasgoPurchasePromotion";
+      box.className = "promo-purchase-preview";
+
+      preview.insertAdjacentElement(
+        "afterend",box
+      );
+    }
+
+    const promo = activePromotion();
+
+    box.replaceChildren();
+
+    const text = document.createElement("p");
+
+    if (!promo) {
+      text.textContent = "No active promotion.";
+    } else if (points.promotionId) {
+      text.textContent =
+        promo.name +
+        " · +" +
+        format(points.promotionBonus) +
+        " bonus pts";
+    } else {
+      text.textContent =
+        promo.name + " — " +
+        (promotionEligibility(
+          promo,
+          Number($("purchaseAmount").value)
+        ) || "Enter a valid purchase amount.");
+    }
+
+    box.appendChild(text);
+
+    if (promo) {
+      const remove = document.createElement("button");
+
+      remove.type = "button";
+
+      remove.className = "promo-secondary";
+
+      remove.textContent = "Remove promotion";
+
+      remove.onclick = () =>
+        activatePromotion(promo.id);
+
+      box.appendChild(remove);
+    }
+  }
 
   /* GASGO PURCHASE POINTS V1 */
 
@@ -560,10 +1076,25 @@
       tier.multiplier + 0.000001
     );
 
+    const promo = activePromotion();
+
+    const eligible = promo &&
+      !promotionEligibility(promo,amount);
+
+    const bonus = eligible
+      ? Math.floor(
+          points * (promo.multiplier - 1)
+        ) + promo.bonus
+      : 0;
+
     return {
-      gasgo: points,
+      gasgo: points + bonus,
       partner: 0,
-      total: points
+      total: points + bonus,
+      basePoints: points,
+      promotionId: eligible ? promo.id : null,
+      promotionName: eligible ? promo.name : null,
+      promotionBonus: bonus
     };
   }
 
@@ -583,6 +1114,8 @@
         DATA.formatPointsValue(points.total)
         + " estimated reward value";
     }
+
+    renderPurchasePromotion(points);
   }
 
   function addPoints(id, points, title) {
@@ -650,6 +1183,17 @@
       return;
     }
 
+    if (activePromotion() && !points.promotionId) {
+      notify(
+        "Active promotion is not eligible. " +
+        "Remove it or meet its requirements.",
+        true
+      );
+
+      updatePurchasePreview();
+      return;
+    }
+
     if (!/^[A-Z0-9-]{4,40}$/.test(reference)) {
       notify(
         "Enter a valid receipt reference.",
@@ -683,12 +1227,21 @@
       fuel: fuel,
       reference: reference,
       points: points.total,
+      basePoints: points.basePoints,
+      promotionId: points.promotionId,
+      promotionName: points.promotionName,
+      promotionBonus: points.promotionBonus,
+      promotionWeek: promotionWeek(),
       tier: getTier().name,
       multiplier: getTier().multiplier,
       status: "pending",
       source: "demo",
       createdAt: new Date().toISOString()
     });
+
+    if (points.promotionId) {
+      promotionState().active = null;
+    }
 
     if (!savePurchaseState(previous)) return;
 
@@ -756,6 +1309,17 @@
 
       state.transactions[0].source =
         "demo-purchase";
+
+      if (record.promotionId) {
+        state.transactions[0].promotionId =
+          record.promotionId;
+
+        state.transactions[0].promotionBonus =
+          record.promotionBonus;
+
+        state.transactions[0].title +=
+          " · " + record.promotionName;
+      }
     }
 
     if (!savePurchaseState(previous)) {
@@ -892,6 +1456,20 @@
       card.append(
         row,amount,points,reference,date
       );
+
+      if (record.promotionId) {
+        const promotion = document.createElement("p");
+
+        promotion.className = "promo-purchase-preview";
+
+        promotion.textContent =
+          record.promotionName +
+          " · +" +
+          format(record.promotionBonus) +
+          " bonus pts";
+
+        card.appendChild(promotion);
+      }
 
       if (record.status === "pending") {
         const actions = document.createElement("div");
@@ -2225,6 +2803,11 @@
     bindEvents();
     renderAll();
     saveState();
+
+    setInterval(
+      updatePromotionCountdowns,
+      1000
+    );
 
     console.log(
       "GasGo Rewards Engine V1.0.0 initialized."

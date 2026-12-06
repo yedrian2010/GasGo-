@@ -1833,3 +1833,103 @@ input[type="checkbox"] {
     background: #fee2e2;
     color: #991b1b;
 }
+
+
+/* GASGO PROMOTIONS UI V1 */
+
+.promo-card,
+.promo-code-box,
+.promo-history {
+    padding: 20px;
+    margin: 14px 0;
+    border-radius: 20px;
+    border: 1px solid rgba(34,197,94,.25);
+    background: rgba(34,197,94,.04);
+}
+
+.promo-card h3,
+.promo-code-box h3 {
+    margin: 0 0 12px;
+    font-size: 18px;
+}
+
+.promo-benefit {
+    display: block;
+    color: #16a34a;
+    font-size: 30px;
+    margin: 12px 0;
+}
+
+.promo-note {
+    font-size: 12px;
+    line-height: 1.6;
+    opacity: .8;
+    margin: 8px 0;
+}
+
+.promo-countdown {
+    font-size: 18px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(128,128,128,.12);
+}
+
+.promo-button,
+.promo-secondary {
+    width: 100%;
+    border-radius: 12px;
+    padding: 12px;
+    margin-top: 10px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.promo-button {
+    background: #15803d;
+    color: white;
+    border: 0;
+}
+
+.promo-secondary {
+    background: transparent;
+    color: inherit;
+    border: 1px solid rgba(128,128,128,.4);
+}
+
+.promo-button:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
+
+.promo-code-box input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 13px;
+    border-radius: 10px;
+    font: inherit;
+    text-transform: uppercase;
+}
+
+.promo-history-row {
+    padding: 14px 0;
+    border-bottom: 1px solid rgba(128,128,128,.2);
+}
+
+.promo-history-row p {
+    margin: 6px 0;
+    font-size: 13px;
+}
+
+.promo-history-row small {
+    opacity: .75;
+}
+
+.promo-purchase-preview {
+    padding: 10px;
+    margin-top: 8px;
+    border-radius: 10px;
+    font-size: 12px;
+    background: rgba(34,197,94,.10);
+}
