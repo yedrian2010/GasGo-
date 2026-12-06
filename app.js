@@ -11000,3 +11000,350 @@ App.renderStationSheet = function(...args) {
 document.addEventListener("DOMContentLoaded", function() {
     App.updateFavoriteControl();
 });
+
+
+/* GASGO PRICE HISTORY V1 */
+
+App.STORAGE.priceHistory = "gasgoPriceHistoryV1";
+App.state.priceHistory = {};
+App.historyFuel = "regular";
+App.historyDays = 30;
+
+const historyLoadLocal = App.loadLocalData;
+
+App.loadLocalData = function(...args) {
+    historyLoadLocal.apply(this, args);
+
+    const saved = App.loadStorage(
+        App.STORAGE.priceHistory, {}
+    );
+
+    App.state.priceHistory =
+        saved && typeof saved === "object"
+        && !Array.isArray(saved) ? saved : {};
+};
+
+App.recordStationPrices = function() {
+    const today = new Date().toLocaleDateString(
+        "en-CA",
+        {timeZone: "America/Puerto_Rico"}
+    );
+
+    const cutoff = Date.now() - 90 * 86400000;
+    const history = App.state.priceHistory;
+
+    Object.keys(history).forEach(id => {
+        history[id] = history[id].filter(record =>
+            Date.parse(record.date) >= cutoff
+        );
+
+        if (!history[id].length) delete history[id];
+    });
+
+    App.state.stations.forEach(station => {
+        if (station.type !== "fuel" || station.demo) return;
+
+        const prices = {};
+
+        ["regular", "premium", "diesel"].forEach(fuel => {
+            const price = GasGoData.getPriceForFuel(
+                station, fuel
+            );
+
+            if (Number.isFinite(price) && price > 0) {
+                prices[fuel] = price;
+            }
+        });
+
+        if (!Object.keys(prices).length) return;
+
+        const records = history[station.id] || [];
+
+        const existing = records.findIndex(
+            record => record.date === today
+        );
+
+        const record = {
+            date: today,
+            prices,
+            source: "estimate"
+        };
+
+        if (existing >= 0) records[existing] = record;
+        else records.push(record);
+
+        history[station.id] = records;
+    });
+
+    return App.saveStorage(
+        App.STORAGE.priceHistory, history
+    );
+};
+
+const historyOriginalLoad = App.loadStations;
+
+App.loadStations = async function(...args) {
+    const result = await historyOriginalLoad.apply(
+        this, args
+    );
+
+    if (App.state.stationsLoaded) {
+        App.recordStationPrices();
+    }
+
+    return result;
+};
+
+App.updatePriceHistoryButton = function() {
+    const button = App.$("gasgoPriceHistoryButton");
+
+    if (!button) return;
+
+    const station = App.state.selectedStation;
+
+    button.disabled = !station
+        || station.type !== "fuel"
+        || station.demo;
+
+    button.textContent = button.disabled
+        ? "Price History"
+        : "Price History - " + station.name;
+
+    button.onclick = () => {
+        if (!button.disabled) {
+            App.openPriceHistory(station);
+        }
+    };
+};
+
+const historyOriginalSheet = App.renderStationSheet;
+
+App.renderStationSheet = function(...args) {
+    try {
+        return historyOriginalSheet.apply(this, args);
+    } finally {
+        App.updatePriceHistoryButton();
+    }
+};
+
+App.openPriceHistory = function(station) {
+    if (!station || station.type !== "fuel") return;
+
+    App.$("gasgoPriceHistoryDialog")?.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "gasgoPriceHistoryDialog";
+    overlay.className = "garage-remove-overlay";
+
+    const panel = document.createElement("div");
+    panel.className =
+        "garage-remove-card price-history-panel";
+
+    panel.innerHTML = `
+        <h2>Price History</h2>
+        <h3 id="historyStationName"></h3>
+
+        <p class="muted mt-10">
+            Estimated prices, not verified pump prices.
+            One recorded estimate per day.
+        </p>
+
+        <div class="history-selectors">
+            <select id="historyFuel">
+                <option value="regular">Regular</option>
+                <option value="premium">Premium</option>
+                <option value="diesel">Diesel</option>
+            </select>
+
+            <select id="historyDays">
+                <option value="7">7 days</option>
+                <option value="30">30 days</option>
+                <option value="90">90 days</option>
+            </select>
+        </div>
+
+        <div id="historyStatistics"></div>
+        <div id="historyChart"></div>
+        <div id="historyRecords"></div>
+
+        <button id="historyClose"
+            class="secondary full-button mt-15">
+            Close
+        </button>
+    `;
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+
+    App.$("historyStationName").textContent =
+        station.name;
+
+    App.$("historyFuel").value = App.historyFuel;
+    App.$("historyDays").value = String(App.historyDays);
+
+    App.$("historyFuel").onchange = value => {
+        App.historyFuel = value.target.value;
+        App.renderPriceHistory(station);
+    };
+
+    App.$("historyDays").onchange = value => {
+        App.historyDays = Number(value.target.value);
+        App.renderPriceHistory(station);
+    };
+
+    App.$("historyClose").onclick =
+        () => overlay.remove();
+
+    App.renderPriceHistory(station);
+};
+
+App.renderPriceHistory = function(station) {
+    const fuel = App.historyFuel;
+    const cutoff = Date.now()
+        - App.historyDays * 86400000;
+
+    const records = (
+        App.state.priceHistory[station.id] || []
+    ).filter(record =>
+        Date.parse(record.date) >= cutoff
+        && Number.isFinite(record.prices[fuel])
+    ).sort((a,b) => a.date.localeCompare(b.date));
+
+    const stats = App.$("historyStatistics");
+    const chart = App.$("historyChart");
+    const list = App.$("historyRecords");
+
+    stats.replaceChildren();
+    chart.replaceChildren();
+    list.replaceChildren();
+
+    if (!records.length) {
+        chart.innerHTML = `
+            <div class="history-empty">
+                No price records available yet.
+            </div>
+        `;
+        return;
+    }
+
+    const values = records.map(r => r.prices[fuel]);
+    const current = values[values.length - 1];
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const average = values.reduce(
+        (a,b) => a + b, 0
+    ) / values.length;
+
+    const change = values.length > 1
+        ? current - values[values.length - 2]
+        : null;
+
+    const format = value => "$" + (Math.floor(value * 100 + 1e-9) / 100).toFixed(2);
+
+    stats.className = "history-stat-grid";
+
+    [
+        ["Latest", format(current)],
+        ["Lowest", format(min)],
+        ["Highest", format(max)],
+        ["Average", format(average)],
+        ["Change", change === null
+            ? "N/A"
+            : (change > 0 ? "+" : "")
+                + (change * 100).toFixed(1) + "¢"],
+        ["Records", String(records.length)]
+    ].forEach(([label,value]) => {
+        const cell = document.createElement("div");
+        const title = document.createElement("span");
+        const number = document.createElement("strong");
+
+        title.textContent = label;
+        number.textContent = value;
+
+        cell.append(title, number);
+        stats.appendChild(cell);
+    });
+
+    if (records.length === 1) {
+        chart.innerHTML = `
+            <div class="history-empty">
+                First price recorded.
+                More daily records are needed
+                to display a price trend.
+            </div>
+        `;
+    } else {
+        const low = min - 0.01;
+        const high = max + 0.01;
+
+        const start = Date.parse(records[0].date);
+        const end = Date.parse(
+            records[records.length - 1].date
+        );
+
+        const points = records.map(record => {
+            const x = 20 + (
+                (Date.parse(record.date) - start)
+                / Math.max(end - start, 1)
+            ) * 280;
+
+            const y = 15 + (
+                (high - record.prices[fuel])
+                / (high - low)
+            ) * 125;
+
+            return [x,y];
+        });
+
+        chart.innerHTML = `
+            <div class="history-chart-label">
+                Estimated USD per liter
+            </div>
+            <svg viewBox="0 0 320 160"
+                role="img"
+                aria-label="Estimated fuel price history">
+
+                <path d="M20 15 V140 H300"
+                    fill="none"
+                    stroke="currentColor"
+                    opacity=".25"/>
+
+                <polyline
+                    points="${points.map(p =>
+                        p.join(",")
+                    ).join(" ")}"
+                    fill="none"
+                    stroke="#22c55e"
+                    stroke-width="2.5"
+                    stroke-linejoin="round"/>
+
+                ${points.map(([x,y]) => `
+                    <circle cx="${x}" cy="${y}"
+                        r="3" fill="#22c55e"/>
+                `).join("")}
+            </svg>
+
+            <div class="history-chart-dates">
+                <span>${App.escape(records[0].date)}</span>
+                <span>${App.escape(
+                    records[records.length - 1].date
+                )}</span>
+            </div>
+        `;
+    }
+
+    [...records].reverse().forEach(record => {
+        const row = document.createElement("div");
+        row.className = "history-record";
+
+        const date = document.createElement("span");
+        date.textContent = record.date;
+
+        const price = document.createElement("strong");
+        price.textContent =
+            format(record.prices[fuel]) + "/L";
+
+        row.append(date, price);
+        list.appendChild(row);
+    });
+};

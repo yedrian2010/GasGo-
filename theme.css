@@ -705,3 +705,89 @@ html[data-theme="light"] .garage-remove-card {
     color: #16a34a;
     border-color: #16a34a;
 }
+
+
+/* GASGO PRICE HISTORY UI */
+
+.price-history-panel {
+    max-width: 520px;
+    max-height: 85dvh;
+    overflow-y: auto;
+}
+
+.price-history-panel h3 {
+    margin-top: 8px;
+}
+
+.history-selectors {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 16px 0;
+}
+
+.history-selectors select {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    font: inherit;
+}
+
+.history-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(3,minmax(0,1fr));
+    gap: 8px;
+}
+
+.history-stat-grid div {
+    background: rgba(128,128,128,.10);
+    border-radius: 12px;
+    padding: 12px 6px;
+    text-align: center;
+}
+
+.history-stat-grid span {
+    display: block;
+    font-size: 11px;
+    opacity: .7;
+}
+
+.history-stat-grid strong {
+    display: block;
+    font-size: 16px;
+    margin-top: 6px;
+}
+
+#historyChart {
+    margin: 18px 0;
+}
+
+#historyChart svg {
+    width: 100%;
+    display: block;
+}
+
+.history-chart-label {
+    font-size: 12px;
+    opacity: .7;
+}
+
+.history-chart-dates,
+.history-record {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12px;
+}
+
+.history-record {
+    padding: 12px 0;
+    border-bottom: 1px solid rgba(128,128,128,.2);
+}
+
+.history-empty {
+    text-align: center;
+    padding: 24px 12px;
+    font-size: 13px;
+    opacity: .7;
+}
