@@ -21,7 +21,8 @@
   "private": true,
   "dependencies": {
     "@capacitor/core": "^9.1.0",
-    "@capacitor/ios": "^9.1.0"
+    "@capacitor/ios": "^9.1.0",
+    "@capacitor/splash-screen": "^9.0.2"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.1.0"

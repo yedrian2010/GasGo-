@@ -1,5 +1,14 @@
 {
   "appId": "com.gasgo.app",
   "appName": "GasGo",
-  "webDir": "www"
+  "webDir": "www",
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 500,
+      "launchAutoHide": true,
+      "launchFadeOutDuration": 200,
+      "backgroundColor": "#000000",
+      "showSpinner": false
+    }
+  }
 }
