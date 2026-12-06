@@ -12,7 +12,7 @@
   <title>GasGo Rewards</title>
 
   <link rel="icon" href="gasgo-logo.png">
-  <link rel="stylesheet" href="rewards.css?v=8fae1311cc92">
+  <link rel="stylesheet" href="rewards.css?v=36edc8e4de94">
     <link rel="stylesheet" href="theme.css">
     <script src="theme.js"></script>
 </head>
@@ -149,6 +149,12 @@
       <article id="gasgoBirthdayRewards"
                class="birthday-rewards-card">
       </article>
+
+      <section id="gasgoPurchaseRecords"
+               class="purchase-activity">
+      </section>
+
+
 
 
 
@@ -478,7 +484,7 @@
 
     <h2>Simulate a Purchase</h2>
 
-    <p>Test how points are earned.</p>
+    <p>Submit a demo purchase for verification.</p>
 
     <form id="purchaseForm">
 
@@ -511,19 +517,46 @@
              placeholder="25.00"
              required>
 
-      <div class="points-preview">
 
-        <small>Estimated Points</small>
+
+      <div class="purchase-reference">
+        <label for="gasgoReceiptReference">
+          Receipt reference
+        </label>
+
+        <input id="gasgoReceiptReference"
+               type="text"
+               minlength="4"
+               maxlength="40"
+               pattern="[A-Za-z0-9-]{4,40}"
+               placeholder="Example: TEST-001"
+               autocomplete="off"
+               required>
+
+        <small>
+          Use a unique demo receipt reference.
+        </small>
+      </div>
+
+<div class="points-preview">
+
+        <small>Pending Points</small>
 
         <strong id="estimatedPoints">
           0 pts
         </strong>
 
+        <small id="gasgoPurchaseValue">
+          $0.00 estimated reward value
+        </small>
+
+
+
       </div>
 
       <button type="submit"
               class="primary-button">
-        Simulate & Earn Points
+        Submit Demo Purchase
       </button>
 
     </form>
@@ -667,7 +700,7 @@
   <!-- SCRIPTS -->
 
   <script src="rewards-data.js?v=5fa1afcb62d4"></script>
-  <script src="rewards.js?v=e6a317500850"></script>
+  <script src="rewards.js?v=279351e6436d"></script>
 
 </body>
 </html>

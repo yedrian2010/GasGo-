@@ -1589,3 +1589,154 @@ input[type="checkbox"] {
     line-height: 1.6;
     opacity: .85;
 }
+
+
+/* GASGO PURCHASE POINTS UI V1 */
+
+.purchase-activity {
+    margin: 16px 0;
+    padding: 20px;
+    border-radius: 22px;
+    border: 1px solid rgba(34,197,94,.25);
+    background: rgba(34,197,94,.04);
+}
+
+.purchase-activity h2 {
+    font-size: 20px;
+    margin: 0 0 8px;
+}
+
+.purchase-note {
+    font-size: 12px;
+    line-height: 1.6;
+    opacity: .75;
+    margin: 10px 0;
+}
+
+.purchase-summary {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 16px 0;
+}
+
+.purchase-summary > div {
+    padding: 14px;
+    border-radius: 14px;
+    background: rgba(128,128,128,.10);
+}
+
+.purchase-summary small {
+    display: block;
+    font-size: 12px;
+    margin-bottom: 6px;
+}
+
+.purchase-summary strong {
+    font-size: 24px;
+}
+
+.purchase-primary,
+.purchase-reject {
+    padding: 12px;
+    border: 0;
+    border-radius: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.purchase-primary {
+    width: 100%;
+    background: #15803d;
+    color: #fff;
+}
+
+.purchase-reject {
+    width: 100%;
+    background: #b91c1c;
+    color: #fff;
+}
+
+.purchase-record {
+    padding: 16px;
+    margin-top: 12px;
+    border-radius: 16px;
+    border: 1px solid rgba(128,128,128,.25);
+}
+
+.purchase-record-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.purchase-record h3 {
+    font-size: 24px;
+    margin: 12px 0 5px;
+}
+
+.purchase-record p {
+    margin: 6px 0;
+}
+
+.purchase-record small {
+    display: block;
+    margin-top: 5px;
+    opacity: .75;
+    overflow-wrap: anywhere;
+}
+
+.purchase-status {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 6px 10px;
+    border-radius: 20px;
+}
+
+.purchase-status.pending {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.purchase-status.approved {
+    background: #dcfce7;
+    color: #166534;
+}
+
+.purchase-status.rejected {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.purchase-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.purchase-reference {
+    margin: 14px 0;
+}
+
+.purchase-reference label,
+.purchase-reference small {
+    display: block;
+    margin: 6px 0;
+    font-size: 12px;
+}
+
+.purchase-reference input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    border-radius: 10px;
+    font: inherit;
+}
+
+#gasgoPurchaseValue {
+    display: block;
+    margin-top: 6px;
+}

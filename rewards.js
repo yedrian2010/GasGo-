@@ -530,71 +530,40 @@
      PURCHASE SIMULATOR
      ========================================= */
 
+
+  /* GASGO PURCHASE POINTS V1 */
+
   function calculatePoints() {
     const id = $("purchaseProgram").value;
-    const fuel = $("purchaseFuel").value;
     const amount = Number($("purchaseAmount").value);
 
     const p = program(id);
 
     if (!p || id === "gasgo" ||
         !Number.isFinite(amount) ||
-        amount < 1 || amount > 500) {
-      return { gasgo: 0, partner: 0, total: 0 };
+        amount < 1 || amount > 500 ||
+        Math.abs(amount * 100 -
+          Math.round(amount * 100)) > 0.000001) {
+
+      return {
+        gasgo: 0,
+        partner: 0,
+        total: 0
+      };
     }
 
     const tier = getTier();
 
-    let gasgoMultiplier = 1;
-    let partnerMultiplier = 1;
-    let partnerBonus = 0;
-
-    DATA.offers.forEach(offer => {
-
-      if (!isOfferAvailable(offer)) return;
-
-      if (offer.schedule === "birthday" ||
-          offer.id === "offer05") return;
-
-      if (offer.fuelType &&
-          offer.fuelType !== fuel) return;
-
-      if (offer.program === "gasgo") {
-
-        gasgoMultiplier = Math.max(
-          gasgoMultiplier,
-          offer.multiplier || 1
-        );
-
-      } else if (offer.program === id) {
-
-        partnerMultiplier = Math.max(
-          partnerMultiplier,
-          offer.multiplier || 1
-        );
-
-        partnerBonus += offer.bonusPoints || 0;
-      }
-    });
-
-    const gasgo = Math.floor(
+    const points = Math.floor(
       amount *
       DATA.settings.pointsPerDollar *
-      tier.multiplier *
-      gasgoMultiplier
+      tier.multiplier + 0.000001
     );
 
-    const partner = Math.floor(
-      amount *
-      p.pointsPerDollar *
-      tier.multiplier *
-      partnerMultiplier
-    ) + partnerBonus;
-
     return {
-      gasgo,
-      partner,
-      total: gasgo + partner
+      gasgo: points,
+      partner: 0,
+      total: points
     };
   }
 
@@ -605,7 +574,15 @@
       format(points.total) + " pts";
 
     $("estimatedPoints").title =
-      `GasGo: ${points.gasgo} | Brand: ${points.partner}`;
+      "Pending verification. GasGo points only.";
+
+    const preview = $("gasgoPurchaseValue");
+
+    if (preview) {
+      preview.textContent =
+        DATA.formatPointsValue(points.total)
+        + " estimated reward value";
+    }
   }
 
   function addPoints(id, points, title) {
@@ -626,35 +603,94 @@
     });
   }
 
+
+  function getPurchaseRecords() {
+    if (!Array.isArray(state.purchases)) {
+      state.purchases = [];
+    }
+
+    return state.purchases;
+  }
+
+  function savePurchaseState(previous) {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(state)
+      );
+
+      return true;
+
+    } catch (error) {
+      state = previous;
+
+      notify("Unable to save purchase.", true);
+
+      return false;
+    }
+  }
+
   function simulatePurchase(event) {
     event.preventDefault();
 
     const id = $("purchaseProgram").value;
     const p = program(id);
     const amount = Number($("purchaseAmount").value);
+    const fuel = $("purchaseFuel").value;
+
+    const reference = $("gasgoReceiptReference")
+      .value.trim().toUpperCase();
+
+    state = loadState();
 
     const points = calculatePoints();
 
     if (!p || points.total <= 0) {
-      notify("Enter a valid purchase amount.", true);
+      notify("Enter a valid purchase amount.",true);
       return;
     }
 
-    const oldTier = getTier().id;
+    if (!/^[A-Z0-9-]{4,40}$/.test(reference)) {
+      notify(
+        "Enter a valid receipt reference.",
+        true
+      );
+      return;
+    }
 
-    addPoints(
-      "gasgo",
-      points.gasgo,
-      `Fuel purchase at ${p.name}`
+    const records = getPurchaseRecords();
+
+    if (records.some(record =>
+      record.program === id &&
+      record.reference === reference
+    )) {
+      notify(
+        "This receipt reference already exists.",
+        true
+      );
+      return;
+    }
+
+    const previous = JSON.parse(
+      JSON.stringify(state)
     );
 
-    addPoints(
-      id,
-      points.partner,
-      `$${amount.toFixed(2)} simulated purchase`
-    );
+    records.unshift({
+      id: uid(),
+      program: id,
+      merchant: p.name,
+      amount: amount,
+      fuel: fuel,
+      reference: reference,
+      points: points.total,
+      tier: getTier().name,
+      multiplier: getTier().multiplier,
+      status: "pending",
+      source: "demo",
+      createdAt: new Date().toISOString()
+    });
 
-    saveState();
+    if (!savePurchaseState(previous)) return;
 
     closeModal("purchaseModal");
 
@@ -662,18 +698,232 @@
 
     renderAll();
 
-    if (getTier().id !== oldTier) {
-      notify("Congratulations! You reached " +
-        getTier().name + "!");
-    } else {
-      notify("You earned " +
-        format(points.total) + " demo points!");
-    }
+    notify(
+      "Purchase submitted. Points pending approval."
+    );
   }
 
-  /* =========================================
-     REDEMPTIONS
-     ========================================= */
+  function reviewDemoPurchase(id, decision) {
+    if (!["approved","rejected"].includes(decision)) {
+      return;
+    }
+
+    state = loadState();
+
+    const record = getPurchaseRecords().find(
+      item => item.id === id
+    );
+
+    if (!record || record.status !== "pending") {
+      notify(
+        "This purchase has already been reviewed.",
+        true
+      );
+
+      renderAll();
+      return;
+    }
+
+    if (record.source !== "demo") return;
+
+    if (decision === "approved" &&
+        (!Number.isSafeInteger(record.points) ||
+         record.points <= 0)) {
+
+      notify("Invalid purchase points.",true);
+      return;
+    }
+
+    const previous = JSON.parse(
+      JSON.stringify(state)
+    );
+
+    record.status = decision;
+
+    record.reviewedAt =
+      new Date().toISOString();
+
+    if (decision === "approved") {
+      addPoints(
+        "gasgo",
+        record.points,
+        "$" + record.amount.toFixed(2)
+        + " purchase at " + record.merchant
+      );
+
+      state.transactions[0].purchaseId =
+        record.id;
+
+      state.transactions[0].source =
+        "demo-purchase";
+    }
+
+    if (!savePurchaseState(previous)) {
+      renderAll();
+      return;
+    }
+
+    renderAll();
+
+    notify(
+      decision === "approved"
+        ? format(record.points) + " demo points earned!"
+        : "Demo purchase rejected."
+    );
+  }
+
+  function renderPurchaseRecords() {
+    const container = $("gasgoPurchaseRecords");
+
+    if (!container) return;
+
+    const records = getPurchaseRecords();
+
+    const pending = records.filter(
+      item => item.status === "pending"
+    );
+
+    const pendingPoints = pending.reduce(
+      (sum,item) => sum + item.points,0
+    );
+
+    container.replaceChildren();
+
+    const header = document.createElement("div");
+
+    header.innerHTML = `
+      <h2>Purchase Activity</h2>
+      <p class="purchase-note">
+        Track your submitted purchases.
+        Only approved purchases earn points.
+      </p>
+
+      <div class="purchase-summary">
+        <div>
+          <small>Pending purchases</small>
+          <strong>${format(pending.length)}</strong>
+        </div>
+        <div>
+          <small>Pending points</small>
+          <strong>${format(pendingPoints)}</strong>
+        </div>
+      </div>
+
+      <button type="button"
+              id="gasgoNewPurchase"
+              class="purchase-primary">
+        + Submit demo purchase
+      </button>
+
+      <p class="purchase-note">
+        Demo verification only. No actual
+        merchant approval or payment processing.
+      </p>
+    `;
+
+    container.appendChild(header);
+
+    $("gasgoNewPurchase").onclick = () => {
+      openModal("purchaseModal");
+      updatePurchasePreview();
+    };
+
+    if (!records.length) {
+      const empty = document.createElement("p");
+
+      empty.className = "purchase-note";
+
+      empty.textContent =
+        "No purchases submitted yet.";
+
+      container.appendChild(empty);
+      return;
+    }
+
+    records.forEach(record => {
+      const card = document.createElement("article");
+
+      card.className = "purchase-record";
+
+      const row = document.createElement("div");
+
+      row.className = "purchase-record-top";
+
+      const merchant = document.createElement("strong");
+
+      merchant.textContent = record.merchant;
+
+      const status = document.createElement("span");
+
+      status.className =
+        "purchase-status " + record.status;
+
+      status.textContent =
+        record.status.charAt(0).toUpperCase()
+        + record.status.slice(1);
+
+      row.append(merchant,status);
+
+      const amount = document.createElement("h3");
+
+      amount.textContent =
+        "$" + Number(record.amount).toFixed(2);
+
+      const points = document.createElement("p");
+
+      points.textContent =
+        format(record.points) + " pts"
+        + " · " + record.tier
+        + " · " + record.multiplier + "x";
+
+      const reference = document.createElement("small");
+
+      reference.textContent =
+        "Receipt: " + record.reference;
+
+      const date = document.createElement("small");
+
+      date.textContent =
+        new Date(record.createdAt).toLocaleString(
+          "en-US",
+          {timeZone:"America/Puerto_Rico"}
+        );
+
+      card.append(
+        row,amount,points,reference,date
+      );
+
+      if (record.status === "pending") {
+        const actions = document.createElement("div");
+
+        actions.className = "purchase-actions";
+
+        const approve = document.createElement("button");
+
+        approve.type = "button";
+        approve.className = "purchase-primary";
+        approve.textContent = "Demo approve";
+
+        approve.onclick = () =>
+          reviewDemoPurchase(record.id,"approved");
+
+        const reject = document.createElement("button");
+
+        reject.type = "button";
+        reject.className = "purchase-reject";
+        reject.textContent = "Demo reject";
+
+        reject.onclick = () =>
+          reviewDemoPurchase(record.id,"rejected");
+
+        actions.append(approve,reject);
+
+        card.appendChild(actions);
+      }
+
+      container.appendChild(card);
+    });
+  }
 
   function showRedemption(id) {
     const reward = DATA.rewards.find(r => r.id === id);
@@ -1633,6 +1883,7 @@
   function renderAll() {
     renderMembership();
     renderBirthdayRewards();
+    renderPurchaseRecords();
     renderPrograms();
     renderCards();
     renderLevels();
