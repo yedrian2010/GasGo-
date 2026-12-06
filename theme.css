@@ -284,3 +284,31 @@ html[data-theme="light"] #gasgo-empty-garage {
     color: #142019;
     border-color: #dce5df;
 }
+
+
+/* VEHICLE AVAILABILITY */
+
+#gasgo-home-empty[hidden] {
+    display: none !important;
+}
+
+.gasgo-no-vehicle #screen-home .hero,
+.gasgo-no-vehicle #smartStopCard,
+.gasgo-no-vehicle #screen-home .section-title:has(+ #smartStopCard),
+.gasgo-no-vehicle #screen-home .card:has(#planMyStopResult),
+.gasgo-no-vehicle #screen-home .section-title:has(#planMyStopSubtitle),
+.gasgo-no-vehicle #screen-car .card:has(#vehicleTitle),
+.gasgo-no-vehicle #screen-car .vehicle-stats,
+.gasgo-no-vehicle #screen-car .section-title:has(+ .vehicle-stats),
+.gasgo-no-vehicle #screen-car button[onclick="GasGoApp.openVehicleModal()"] {
+    display: none !important;
+}
+
+
+/* SMART STOP EMPTY GARAGE FIX */
+
+.gasgo-no-vehicle #screen-home .gasgo-range-status,
+.gasgo-no-vehicle #screen-home .smart-stop,
+.gasgo-no-vehicle #screen-home #smartStopCard {
+    display: none !important;
+}

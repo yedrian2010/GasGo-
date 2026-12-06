@@ -8758,3 +8758,68 @@ App.resetApp = function () {
 
 /* GASGO RESET PUBLIC BINDING */
 window.GasGoApp.resetApp = App.resetApp;
+
+
+/* GASGO VEHICLE AVAILABILITY V1 */
+
+App.updateVehicleAvailability = function () {
+    const available = App.hasVehicle();
+
+    document.documentElement.classList.toggle(
+        "gasgo-no-vehicle",
+        !available
+    );
+
+    const home = App.$("screen-home");
+
+    if (home && !App.$("gasgo-home-empty")) {
+        const card = document.createElement("article");
+
+        card.id = "gasgo-home-empty";
+        card.className = "card";
+        card.innerHTML = `
+            <h2>Ready when you are</h2>
+            <p class="muted mt-10">
+                Add a vehicle to get personalized
+                range estimates and recommendations.
+            </p>
+            <button class="primary full-button mt-15"
+                onclick="GasGoApp.showOnboarding()">
+                + Add vehicle
+            </button>
+        `;
+
+        home.querySelector(".hero")?.before(card);
+    }
+
+    const empty = App.$("gasgo-home-empty");
+    if (empty) empty.hidden = available;
+};
+
+const garageAvailabilityRender = App.renderVehicle;
+
+App.renderVehicle = function (...args) {
+    const result = garageAvailabilityRender.apply(this, args);
+    App.updateVehicleAvailability();
+    return result;
+};
+
+const garageFuelLog = App.openFuelLogModal;
+
+App.openFuelLogModal = function (...args) {
+    if (!App.hasVehicle()) {
+        App.toast("Add a vehicle before logging fuel.");
+        App.showOnboarding();
+        return;
+    }
+
+    return garageFuelLog.apply(this, args);
+};
+
+const garageSkip = App.skipOnboarding;
+
+App.skipOnboarding = function (...args) {
+    const result = garageSkip.apply(this, args);
+    App.updateVehicleAvailability();
+    return result;
+};
