@@ -925,6 +925,287 @@
     });
   }
 
+
+  /* GASGO CAR WASH REWARDS V1 */
+
+  function isGasGoCarWash(reward) {
+    return reward &&
+      reward.category === "carwash" &&
+      reward.program === "gasgo" &&
+      reward.demoOnly === true;
+  }
+
+  function carWashExpiration(date, days) {
+    const start = new Date(date).getTime();
+
+    return new Date(
+      start + days * 86400000
+    ).toISOString();
+  }
+
+  function carWashStatus(record) {
+    if (!record.expiresAt) return "Unknown";
+
+    if (Date.now() >=
+        new Date(record.expiresAt).getTime()) {
+      return "Expired";
+    }
+
+    if (record.usedAt) return "Used";
+
+    return "Available";
+  }
+
+  function renderCarWashRewards() {
+    const container = $("gasgoCarWashRewards");
+
+    if (!container) return;
+
+    container.replaceChildren();
+
+    const heading = document.createElement("h2");
+
+    heading.textContent = "Car Wash Rewards";
+
+    const description = document.createElement("p");
+
+    description.className = "wash-note";
+
+    description.textContent =
+      "Keep your car clean with GasGo points.";
+
+    const button = document.createElement("button");
+
+    button.type = "button";
+    button.className = "wash-button";
+    button.textContent = "Explore Car Wash Rewards";
+
+    button.onclick = () => {
+      selectedCategory = "carwash";
+
+      $("rewardSearch").value = "";
+      $("programFilter").value = "all";
+      $("affordableOnly").checked = false;
+
+      openTab("redeem");
+      renderCategories();
+      renderCatalog();
+    };
+
+    const notice = document.createElement("p");
+
+    notice.className = "wash-note";
+
+    notice.textContent =
+      "Demo offers only. No participating merchants confirmed.";
+
+    container.append(
+      heading,description,button,notice
+    );
+  }
+
+  function renderCarWashCoupons() {
+    const container = $("gasgoCarWashCoupons");
+
+    if (!container) return;
+
+    container.replaceChildren();
+
+    const heading = document.createElement("h2");
+
+    heading.textContent = "My Car Wash Coupons";
+
+    container.appendChild(heading);
+
+    const records = state.redemptions.filter(
+      record => record.category === "carwash" &&
+        record.expiresAt
+    );
+
+    if (!records.length) {
+      const empty = document.createElement("p");
+
+      empty.className = "wash-note";
+
+      empty.textContent =
+        "Your redeemed car wash coupons will appear here.";
+
+      container.appendChild(empty);
+
+      return;
+    }
+
+    records.forEach(record => {
+      const card = document.createElement("article");
+
+      card.className = "wash-coupon";
+
+      const name = document.createElement("h3");
+
+      name.textContent = record.name;
+
+      const status = document.createElement("span");
+
+      const currentStatus = carWashStatus(record);
+
+      status.className =
+        "wash-status " + currentStatus.toLowerCase();
+
+      status.textContent = currentStatus;
+
+      const code = document.createElement("strong");
+
+      code.className = "wash-code";
+
+      code.textContent = record.code;
+
+      const merchant = document.createElement("p");
+
+      merchant.textContent =
+        record.merchant ||
+        "GasGo Demo Car Wash Network";
+
+      const expiration = document.createElement("p");
+
+      expiration.className = "wash-note";
+
+      expiration.textContent =
+        "Expires: " + formatDate(record.expiresAt);
+
+      const cost = document.createElement("p");
+
+      cost.className = "wash-note";
+
+      cost.textContent =
+        format(record.points) + " points redeemed";
+
+      const terms = document.createElement("p");
+
+      terms.className = "wash-note";
+
+      terms.textContent =
+        "Single-use demo coupon. No cash value. " +
+        "Cannot be combined with other offers. " +
+        "Expired coupons do not automatically refund points.";
+
+      card.append(
+        name,status,code,merchant,
+        expiration,cost,terms
+      );
+
+      if (currentStatus === "Available") {
+
+        const copy = document.createElement("button");
+
+        copy.type = "button";
+        copy.className = "wash-button";
+        copy.textContent = "Copy coupon code";
+
+        copy.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(
+              record.code
+            );
+
+            notify("Coupon code copied.");
+
+          } catch (error) {
+            notify(
+              "Copy unavailable. Select the code manually.",
+              true
+            );
+          }
+        };
+
+        const use = document.createElement("button");
+
+        use.type = "button";
+        use.className = "wash-secondary";
+        use.textContent = "Simulate coupon use";
+
+        use.onclick = () =>
+          useDemoCarWashCoupon(record.id);
+
+        card.append(copy,use);
+      }
+
+      if (record.usedAt) {
+        const used = document.createElement("p");
+
+        used.className = "wash-note";
+
+        used.textContent =
+          "Used: " + formatDate(record.usedAt);
+
+        card.appendChild(used);
+      }
+
+      container.appendChild(card);
+    });
+  }
+
+  function useDemoCarWashCoupon(id) {
+    state = loadState();
+
+    const record = state.redemptions.find(
+      item => item.id === id
+    );
+
+    if (!record ||
+        record.category !== "carwash" ||
+        !record.demoOnly ||
+        carWashStatus(record) !== "Available") {
+
+      notify("Coupon is unavailable.",true);
+
+      renderAll();
+      return;
+    }
+
+    if (!window.confirm(
+      "Simulate using this coupon? " +
+      "It cannot be used again."
+    )) return;
+
+    state = loadState();
+
+    const latest = state.redemptions.find(
+      item => item.id === id
+    );
+
+    if (!latest ||
+        latest.category !== "carwash" ||
+        !latest.demoOnly ||
+        carWashStatus(latest) !== "Available") {
+
+      renderAll();
+      return;
+    }
+
+    const previous = JSON.parse(
+      JSON.stringify(state)
+    );
+
+    latest.usedAt = new Date().toISOString();
+
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(state)
+      );
+
+    } catch (error) {
+      state = previous;
+
+      notify("Unable to save coupon.",true);
+      return;
+    }
+
+    renderAll();
+
+    notify("Demo coupon marked as used.");
+  }
+
   function showRedemption(id) {
     const reward = DATA.rewards.find(r => r.id === id);
 
@@ -956,10 +1237,22 @@
     $("redeemRemaining").textContent =
       format(available - reward.points);
 
+
+    if (isGasGoCarWash(reward)) {
+      $("redeemRewardDescription").textContent =
+        reward.description +
+        " — Demo coupon valid for 30 days. " +
+        "Single use. No cash value. " +
+        "No automatic refund after expiration. " +
+        "No real merchant participation.";
+    }
+
     openModal("redeemModal");
   }
 
   function confirmRedemption() {
+    state = loadState();
+
     const reward = selectedReward;
 
     if (!reward) return;
@@ -968,6 +1261,10 @@
       notify("Insufficient points.", true);
       return;
     }
+
+    const previous = JSON.parse(
+      JSON.stringify(state)
+    );
 
     selectedReward = null;
 
@@ -997,10 +1294,33 @@
       icon: reward.icon,
       points: reward.points,
       code,
-      date
+      date,
+
+      ...(isGasGoCarWash(reward) ? {
+        category: "carwash",
+        merchant: reward.merchant,
+        expiresAt: carWashExpiration(
+          date,
+          reward.validityDays
+        ),
+        demoOnly: true,
+        usedAt: null
+      } : {})
     });
 
-    saveState();
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(state)
+      );
+
+    } catch (error) {
+      state = previous;
+      selectedReward = reward;
+
+      notify("Unable to save redemption.",true);
+      return;
+    }
 
     closeModal("redeemModal");
 
@@ -1138,7 +1458,10 @@
     });
 
     if (id === "redeem") renderCatalog();
-    if (id === "history") renderHistory();
+    if (id === "history") {
+      renderHistory();
+      renderCarWashCoupons();
+    }
     if (id === "offers") renderOffers();
 
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1884,6 +2207,7 @@
     renderMembership();
     renderBirthdayRewards();
     renderPurchaseRecords();
+    renderCarWashRewards();
     renderPrograms();
     renderCards();
     renderLevels();
@@ -1892,6 +2216,7 @@
     renderCatalog();
     renderOffers();
     renderHistory();
+    renderCarWashCoupons();
     updatePurchasePreview();
   }
 

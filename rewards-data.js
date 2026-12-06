@@ -545,3 +545,84 @@ console.log(
 /* GASGO BIRTHDAY DATA V1 */
 
 window.GasGoRewardsData.settings.birthdayBonus = 1200;
+
+
+/* GASGO CAR WASH DATA V1 */
+
+(function () {
+  const data = window.GasGoRewardsData;
+
+  if (!data.categories.some(
+    item => item.id === "carwash"
+  )) {
+    data.categories.push({
+      id: "carwash",
+      name: "Car Wash",
+      icon: "🫧"
+    });
+  }
+
+  data.rewards.forEach(reward => {
+    if (/car wash/i.test(reward.name)) {
+      reward.category = "carwash";
+    }
+  });
+
+  const rewards = [
+    {
+      id: "gg-wash-03",
+      name: "$3 Car Wash Discount",
+      value: 3,
+      description:
+        "Save $3 on an eligible car wash."
+    },
+    {
+      id: "gg-wash-06",
+      name: "$6 Car Wash Discount",
+      value: 6,
+      description:
+        "Save $6 on an eligible car wash."
+    },
+    {
+      id: "gg-wash-09",
+      name: "$9 Car Wash Discount",
+      value: 9,
+      description:
+        "Save $9 on an eligible car wash."
+    },
+    {
+      id: "gg-wash-basic",
+      name: "Basic Car Wash",
+      value: 12,
+      description:
+        "One basic exterior wash. Demo value $12."
+    },
+    {
+      id: "gg-wash-premium",
+      name: "Premium Car Wash",
+      value: 24,
+      description:
+        "One premium wash. Demo value $24."
+    }
+  ];
+
+  rewards.forEach(item => {
+    if (data.rewards.some(
+      reward => reward.id === item.id
+    )) return;
+
+    data.rewards.push({
+      id: item.id,
+      program: "gasgo",
+      category: "carwash",
+      name: item.name,
+      description: item.description,
+      points: Math.ceil(item.value * 1000 / 3),
+      cashValue: item.value,
+      icon: "🫧",
+      validityDays: 30,
+      merchant: "GasGo Demo Car Wash Network",
+      demoOnly: true
+    });
+  });
+})();
