@@ -2155,3 +2155,479 @@ input[type="checkbox"] {
         animation: none;
     }
 }
+
+
+/* GASGO DIGITAL MEMBERSHIP UI V2 */
+
+.digital-membership-v2 {
+    color: #f4f4f5;
+    border: 1px solid var(--digital-member-color);
+    border-radius: 24px;
+    padding: 22px;
+    box-sizing: border-box;
+    overflow: hidden;
+}
+
+.digital-membership-v2 #cardProgramName {
+    color: var(--digital-member-color);
+}
+
+.digital-membership-v2 #cardMemberName {
+    overflow-wrap: anywhere;
+}
+
+.digital-membership-v2 #memberNumber {
+    font-family: monospace;
+    overflow-wrap: anywhere;
+    user-select: all;
+}
+
+.digital-membership-v2 #cardQR {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: fit-content;
+    max-width: 100%;
+    height: auto;
+    margin: 20px auto;
+    padding: 18px;
+    background: white;
+    color: black;
+    border-radius: 16px;
+    box-sizing: border-box;
+}
+
+.digital-membership-v2 #cardQR img,
+.digital-membership-v2 #cardQR canvas {
+    max-width: 100%;
+    height: auto;
+    image-rendering: pixelated;
+}
+
+.digital-member-tier {
+    color: var(--digital-member-color);
+    font-size: 19px;
+    letter-spacing: 2px;
+    text-align: center;
+    margin: 18px 0;
+}
+
+.digital-member-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.digital-member-stats > div {
+    padding: 14px;
+    background: rgba(255,255,255,.06);
+    border-radius: 12px;
+}
+
+.digital-member-stats small {
+    display: block;
+    font-size: 11px;
+    opacity: .75;
+}
+
+.digital-member-stats strong {
+    display: block;
+    font-size: 23px;
+    margin-top: 6px;
+    color: var(--digital-member-color);
+}
+
+.digital-member-note {
+    font-size: 10px;
+    line-height: 1.6;
+    opacity: .7;
+    margin-top: 16px;
+}
+
+.digital-member-controls {
+    display: grid;
+    gap: 10px;
+    margin: 16px 0;
+}
+
+.digital-member-button,
+.digital-member-secondary {
+    width: 100%;
+    padding: 13px;
+    border-radius: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.digital-member-button {
+    background: #15803d;
+    color: white;
+    border: 0;
+}
+
+.digital-member-secondary {
+    background: transparent;
+    color: inherit;
+    border: 1px solid rgba(128,128,128,.4);
+}
+
+.digital-member-name-form {
+    padding: 14px;
+    border-radius: 12px;
+    background: rgba(128,128,128,.10);
+}
+
+.digital-member-name-form label {
+    display: block;
+    font-size: 12px;
+    margin-bottom: 8px;
+}
+
+.digital-member-name-form input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    border-radius: 10px;
+    font: inherit;
+    margin-bottom: 10px;
+}
+
+#cardModal.digital-member-fullscreen {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border-radius: 0;
+    box-sizing: border-box;
+    overflow-y: auto;
+    padding:
+      max(24px,env(safe-area-inset-top))
+      20px
+      max(24px,env(safe-area-inset-bottom));
+}
+
+#cardModal.digital-member-fullscreen #modalCard,
+#cardModal.digital-member-fullscreen
+.digital-member-controls {
+    max-width: 520px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+#cardModal.digital-member-fullscreen #cardQR {
+    padding: 24px;
+}
+
+#cardModal.digital-member-fullscreen #cardQR img,
+#cardModal.digital-member-fullscreen #cardQR canvas {
+    width: min(280px,65vw);
+}
+
+
+/* GASGO HISTORY UI V2 */
+
+.history-v2-controls {
+    border: 1px solid rgba(34,197,94,.25);
+    border-radius: 20px;
+    padding: 18px;
+    margin: 16px 0;
+    background: rgba(34,197,94,.04);
+}
+
+.history-v2-controls h2 {
+    font-size: 19px;
+    margin: 12px 0;
+}
+
+.history-v2-controls label {
+    display: block;
+    font-size: 12px;
+    margin: 12px 0 6px;
+    opacity: .85;
+}
+
+.history-v2-controls input,
+.history-v2-controls select {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    border: 1px solid rgba(128,128,128,.3);
+    border-radius: 10px;
+    padding: 12px;
+    background: rgba(128,128,128,.08);
+    color: inherit;
+    font: inherit;
+}
+
+.history-v2-grid {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 10px;
+    margin: 12px 0;
+}
+
+.history-v2-field {
+    min-width: 0;
+    background: rgba(128,128,128,.09);
+    padding: 12px;
+    border-radius: 12px;
+}
+
+.history-v2-field small {
+    display: block;
+    font-size: 11px;
+    opacity: .75;
+    margin-bottom: 6px;
+}
+
+.history-v2-field strong {
+    display: block;
+    font-size: 17px;
+    overflow-wrap: anywhere;
+}
+
+.history-v2-button,
+.history-v2-secondary {
+    width: 100%;
+    padding: 12px;
+    margin-top: 10px;
+    border-radius: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.history-v2-button {
+    background: #15803d;
+    color: white;
+    border: 0;
+}
+
+.history-v2-secondary {
+    background: transparent;
+    color: inherit;
+    border: 1px solid rgba(128,128,128,.3);
+}
+
+.history-v2-note {
+    font-size: 11px;
+    line-height: 1.6;
+    opacity: .75;
+    margin: 10px 0;
+}
+
+.history-v2-transaction {
+    border: 1px solid rgba(128,128,128,.2);
+    background: rgba(128,128,128,.04);
+    padding: 15px;
+    border-radius: 16px;
+    margin: 10px 0;
+}
+
+.history-v2-transaction-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.history-v2-transaction-top > div {
+    min-width: 0;
+}
+
+.history-v2-transaction-top h3 {
+    font-size: 15px;
+    overflow-wrap: anywhere;
+    margin: 0 0 6px;
+}
+
+.history-v2-transaction-top p {
+    font-size: 11px;
+    opacity: .8;
+    margin: 4px 0;
+}
+
+.history-v2-transaction-top small {
+    font-size: 11px;
+    opacity: .75;
+}
+
+.history-v2-earned {
+    color: #16a34a;
+    white-space: nowrap;
+}
+
+.history-v2-spent {
+    color: #dc2626;
+    white-space: nowrap;
+}
+
+.history-v2-promotion {
+    background: rgba(34,197,94,.10);
+    border-radius: 9px;
+    padding: 10px;
+    font-size: 12px;
+    margin: 12px 0;
+}
+
+.history-v2-dialog {
+    width: min(90vw,480px);
+    max-height: 85dvh;
+    box-sizing: border-box;
+    overflow-y: auto;
+}
+
+.history-v2-details {
+    display: grid;
+    gap: 9px;
+    margin: 16px 0;
+}
+
+
+/* GASGO VERIFICATION UI V1 */
+
+.verification-section,
+.verification-record {
+    border: 1px solid rgba(128,128,128,.25);
+    border-radius: 14px;
+    padding: 14px;
+    margin: 14px 0;
+}
+
+.verification-section h3 {
+    font-size: 16px;
+    margin: 0 0 12px;
+}
+
+.verification-section label,
+.verification-dialog label {
+    display: block;
+    font-size: 12px;
+    margin: 10px 0;
+}
+
+.verification-section input {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.verification-section p,
+.verification-record p,
+.verification-preview p {
+    font-size: 12px;
+    line-height: 1.5;
+    margin: 8px 0;
+    overflow-wrap: anywhere;
+}
+
+#gasgoReceiptPreview img,
+.verification-record img {
+    display: block;
+    max-width: 100%;
+    max-height: 400px;
+    object-fit: contain;
+    border-radius: 10px;
+    margin: 12px auto;
+}
+
+.verification-preview {
+    background: rgba(128,128,128,.08);
+    padding: 12px;
+    border-radius: 12px;
+    margin-top: 12px;
+}
+
+.verification-risk {
+    display: inline-block;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 10px;
+    font-weight: 800;
+}
+
+.verification-risk.low {
+    color: #15803d;
+    background: rgba(34,197,94,.14);
+}
+
+.verification-risk.medium {
+    color: #b45309;
+    background: rgba(245,158,11,.16);
+}
+
+.verification-risk.high {
+    color: #dc2626;
+    background: rgba(239,68,68,.14);
+}
+
+.verification-risk.legacy {
+    color: inherit;
+    background: rgba(128,128,128,.15);
+}
+
+.verification-secondary {
+    width: 100%;
+    border: 1px solid rgba(128,128,128,.3);
+    border-radius: 10px;
+    padding: 11px;
+    background: transparent;
+    color: inherit;
+    font-weight: 700;
+    margin: 8px 0;
+}
+
+.verification-note {
+    font-size: 11px;
+    line-height: 1.6;
+    opacity: .75;
+}
+
+.verification-dialog {
+    width: min(90vw,480px);
+    max-height: 85dvh;
+    box-sizing: border-box;
+    overflow-y: auto;
+}
+
+.verification-dialog textarea {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    resize: vertical;
+    border: 1px solid rgba(128,128,128,.35);
+    border-radius: 10px;
+    background: rgba(128,128,128,.08);
+    color: inherit;
+    padding: 12px;
+    margin-top: 8px;
+    font: inherit;
+}
+
+.verification-dialog button {
+    width: 100%;
+    margin-top: 10px;
+}
+
+
+/* GASGO QR RECOVERY UI */
+
+#cardQR {
+    box-sizing: border-box;
+    max-width: 100%;
+    overflow: visible;
+}
+
+#cardQR img,
+#cardQR canvas {
+    max-width: 100%;
+    height: auto;
+    margin: auto;
+    image-rendering: pixelated;
+}
+
+#cardQR img {
+    object-fit: contain;
+}

@@ -689,39 +689,383 @@
       `).join("");
   }
 
+
+  /* GASGO DIGITAL MEMBERSHIP V2 */
+
+  function digitalMemberName() {
+    return String(
+      state.cardName ||
+      state.birthday?.name ||
+      "GasGo Member"
+    ).trim().slice(0,60);
+  }
+
+  function digitalMemberNumber(id) {
+    return state.memberId + "-" + id.toUpperCase();
+  }
+
+  function saveDigitalMemberName(value) {
+    const name = String(value).trim();
+
+    if (name.length < 2 || name.length > 60) {
+      notify("Enter a name between 2 and 60 characters.",true);
+      return false;
+    }
+
+    state = loadState();
+
+    const previous = state.cardName;
+
+    state.cardName = name;
+
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(state)
+      );
+
+      return true;
+
+    } catch (error) {
+      state.cardName = previous;
+
+      notify("Unable to save member name.",true);
+
+      return false;
+    }
+  }
+
+  function buildDigitalQR(container,id) {
+    container.replaceChildren();
+
+    if (typeof window.QRCode !== "function") {
+      container.textContent =
+        "QR generator unavailable.";
+
+      return;
+    }
+
+    const payload =
+      "GASGO:DEMO:MEMBER:V1:" +
+      digitalMemberNumber(id);
+
+    try {
+      new window.QRCode(container,{
+        text: payload,
+        width: 220,
+        height: 220,
+        colorDark: "#000000",
+        colorLight: "#ffffff",
+        correctLevel: window.QRCode.CorrectLevel.M
+      });
+
+    } catch (error) {
+      container.textContent =
+        "Unable to generate QR code.";
+    }
+  }
+
+  function refreshDigitalCard() {
+    const dialog = $("cardModal");
+
+    if (!dialog || !dialog.open) return;
+
+    const id = dialog.dataset.program;
+
+    if (id && program(id)) {
+      showCard(id);
+    }
+  }
+
+
+  /* GASGO QR RECOVERY V1 */
+
+  function recoverDigitalQR(id) {
+    const container = $("cardQR");
+
+    if (!container) return;
+
+    container.replaceChildren();
+
+    container.style.background = "#ffffff";
+    container.style.padding = "18px";
+    container.style.width = "fit-content";
+    container.style.height = "auto";
+    container.style.minHeight = "220px";
+    container.style.margin = "20px auto";
+    container.style.display = "block";
+
+    if (typeof window.QRCode !== "function") {
+
+      container.textContent =
+        "QR library unavailable. Reload GasGo.";
+
+      container.style.color = "#111111";
+
+      return;
+    }
+
+    try {
+
+      new window.QRCode(container,{
+        text: "GASGO:DEMO:MEMBER:V1:" +
+          state.memberId + "-" + id.toUpperCase(),
+        width: 220,
+        height: 220,
+        colorDark: "#000000",
+        colorLight: "#ffffff",
+        correctLevel: window.QRCode.CorrectLevel.M
+      });
+
+    } catch (error) {
+
+      console.error("GasGo QR error:",error);
+
+      container.textContent =
+        "Unable to generate membership QR.";
+
+      container.style.color = "#111111";
+    }
+  }
+
   function showCard(id = "gasgo") {
     const p = program(id);
 
     if (!p) return;
 
+    state = loadState();
+
+    const tier = getTier();
+
+    const dialog = $("cardModal");
+
+    dialog.dataset.program = id;
+
     $("cardProgramName").textContent = p.name;
-    $("cardMemberName").textContent = "GasGo Member";
+
+    $("cardMemberName").textContent =
+      digitalMemberName();
 
     $("memberNumber").textContent =
-      state.memberId + "-" + id.toUpperCase();
+      digitalMemberNumber(id);
 
-    $("modalCard").style.background =
-      `linear-gradient(135deg, ${p.color}66, #101813)`;
+    const color =
+      id === "gasgo" ? tier.color : p.color;
 
-    // Demo card identifier.
-    // A real QR system requires additional integration.
+    const card = $("modalCard");
 
-    $("cardQR").innerHTML = `
-      <div style="text-align:center;padding:10px">
-        <div style="font-size:44px">💳</div>
-        <strong>DEMO CARD</strong>
-        <p style="color:#333;font-size:11px">
-          QR integration pending
-        </p>
-      </div>
-    `;
+    card.classList.add("digital-membership-v2");
+
+    card.style.setProperty(
+      "--digital-member-color",color
+    );
+
+    card.style.background =
+      "linear-gradient(145deg,#252c27,#101813)";
+
+    buildDigitalQR($("cardQR"),id);
+
+    let details = $("gasgoDigitalCardDetails");
+
+    if (!details) {
+      details = document.createElement("div");
+
+      details.id = "gasgoDigitalCardDetails";
+      details.className = "digital-member-details";
+
+      card.appendChild(details);
+    }
+
+    details.replaceChildren();
+
+    const level = document.createElement("h3");
+
+    level.className = "digital-member-tier";
+
+    level.textContent = id === "gasgo"
+      ? tier.name.toUpperCase() + " MEMBER"
+      : "DEMO PARTNER CARD";
+
+    const stats = document.createElement("div");
+
+    stats.className = "digital-member-stats";
+
+    const balanceBox = document.createElement("div");
+
+    const balanceLabel = document.createElement("small");
+
+    balanceLabel.textContent = "Available points";
+
+    const balanceValue = document.createElement("strong");
+
+    balanceValue.textContent = format(balance(id));
+
+    balanceBox.append(balanceLabel,balanceValue);
+
+    const multiplierBox = document.createElement("div");
+
+    const multiplierLabel = document.createElement("small");
+
+    multiplierLabel.textContent =
+      id === "gasgo" ? "Multiplier" : "Program";
+
+    const multiplierValue = document.createElement("strong");
+
+    multiplierValue.textContent =
+      id === "gasgo" ? tier.multiplier + "x" : "Demo";
+
+    multiplierBox.append(
+      multiplierLabel,multiplierValue
+    );
+
+    stats.append(balanceBox,multiplierBox);
+
+    const notice = document.createElement("p");
+
+    notice.className = "digital-member-note";
+
+    notice.textContent =
+      "Demo membership. QR identifies this local " +
+      "account only. Not valid for merchant payments.";
+
+    details.append(level,stats,notice);
+
+    let controls = $("gasgoDigitalCardControls");
+
+    if (!controls) {
+      controls = document.createElement("div");
+
+      controls.id = "gasgoDigitalCardControls";
+      controls.className = "digital-member-controls";
+
+      card.insertAdjacentElement(
+        "afterend",controls
+      );
+    }
+
+    controls.replaceChildren();
+
+    const copy = document.createElement("button");
+
+    copy.type = "button";
+    copy.className = "digital-member-button";
+    copy.textContent = "Copy membership ID";
+
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(
+          digitalMemberNumber(id)
+        );
+
+        notify("Membership ID copied.");
+
+      } catch (error) {
+        notify(
+          "Copy unavailable. Select the ID manually.",
+          true
+        );
+      }
+    };
+
+    const full = document.createElement("button");
+
+    full.type = "button";
+    full.className = "digital-member-button";
+
+    full.textContent = dialog.classList.contains(
+      "digital-member-fullscreen"
+    ) ? "Exit full screen" : "Full screen";
+
+    full.onclick = () => {
+      const expanded = dialog.classList.toggle(
+        "digital-member-fullscreen"
+      );
+
+      full.textContent = expanded
+        ? "Exit full screen"
+        : "Full screen";
+    };
+
+    const edit = document.createElement("button");
+
+    edit.type = "button";
+    edit.className = "digital-member-secondary";
+    edit.textContent = "Edit member name";
+
+    edit.onclick = () => {
+
+      const existing = $("gasgoDigitalNameForm");
+
+      if (existing) {
+        existing.remove();
+        return;
+      }
+
+      const form = document.createElement("form");
+
+      form.id = "gasgoDigitalNameForm";
+      form.className = "digital-member-name-form";
+
+      const label = document.createElement("label");
+
+      label.textContent = "Member name";
+      label.htmlFor = "gasgoDigitalNameInput";
+
+      const input = document.createElement("input");
+
+      input.id = "gasgoDigitalNameInput";
+      input.type = "text";
+      input.minLength = 2;
+      input.maxLength = 60;
+      input.required = true;
+
+      input.value =
+        digitalMemberName() === "GasGo Member"
+          ? "" : digitalMemberName();
+
+      const save = document.createElement("button");
+
+      save.type = "submit";
+      save.className = "digital-member-button";
+      save.textContent = "Save name";
+
+      form.append(label,input,save);
+
+      form.onsubmit = event => {
+        event.preventDefault();
+
+        if (!saveDigitalMemberName(input.value)) {
+          return;
+        }
+
+        showCard(id);
+
+        notify("Member name updated.");
+      };
+
+      controls.appendChild(form);
+
+      input.focus();
+    };
+
+    controls.append(copy,full,edit);
+
+    if (!dialog.dataset.digitalCloseBound) {
+
+      dialog.dataset.digitalCloseBound = "true";
+
+      dialog.addEventListener("close",() => {
+        dialog.classList.remove(
+          "digital-member-fullscreen"
+        );
+      });
+    }
+
+
+    recoverDigitalQR(id);
 
     openModal("cardModal");
   }
-
-  /* =========================================
-     REWARD CATALOG
-     ========================================= */
 
   function rewardHTML(reward) {
     const p = program(reward.program);
@@ -1508,6 +1852,9 @@
     }
 
     renderPurchasePromotion(points);
+
+    ensureVerificationControls();
+    renderVerificationPreview();
   }
 
   function addPoints(id, points, title) {
@@ -1566,6 +1913,820 @@
     }
   }
 
+
+  /* GASGO PURCHASE VERIFICATION V1 */
+
+  const VERIFICATION_LIMITS = {
+    dailyRequests: 10,
+    dailyPoints: 15000,
+    dailyAmount: 1500,
+    mediumAmount: 150,
+    highAmount: 300,
+    maxPhotoBytes: 20 * 1024 * 1024
+  };
+
+  let receiptPhoto = null;
+  let receiptPhotoLoading = false;
+  let receiptPhotoVersion = 0;
+
+  function verificationDay(date) {
+    return new Intl.DateTimeFormat("en-CA",{
+      timeZone:"America/Puerto_Rico",
+      year:"numeric",
+      month:"2-digit",
+      day:"2-digit"
+    }).format(new Date(date));
+  }
+
+  function dailyVerificationUsage() {
+    const today = verificationDay(new Date());
+
+    const records = getPurchaseRecords().filter(
+      record =>
+        verificationDay(record.createdAt) === today
+    );
+
+    const reserved = records.filter(
+      record =>
+        ["pending","approved"].includes(record.status)
+    );
+
+    return {
+      requests: records.length,
+      amount: reserved.reduce(
+        (sum,r) => sum + Number(r.amount),0
+      ),
+      points: reserved.reduce(
+        (sum,r) => sum + Number(r.points),0
+      )
+    };
+  }
+
+  function verificationAssessment(
+    id,amount,reference,points,photo
+  ) {
+    const records = getPurchaseRecords();
+
+    const usage = dailyVerificationUsage();
+
+    const blocked = [];
+
+    const flags = [];
+
+    if (!program(id) || id === "gasgo") {
+      blocked.push("Invalid merchant.");
+    }
+
+    if (!Number.isFinite(amount) ||
+        amount < 1 || amount > 500) {
+
+      blocked.push("Invalid purchase amount.");
+    }
+
+    if (!/^[A-Z0-9-]{4,40}$/.test(reference)) {
+      blocked.push("Invalid receipt reference.");
+    }
+
+    if (!Number.isSafeInteger(points.total) ||
+        points.total <= 0) {
+
+      blocked.push("Invalid points calculation.");
+    }
+
+    if (records.some(r =>
+      r.program === id &&
+      r.reference === reference
+    )) {
+      blocked.push("Duplicate receipt reference.");
+    }
+
+    if (photo && records.some(r =>
+      r.receiptPhotoHash === photo.hash
+    )) {
+      blocked.push("Identical receipt photo already submitted.");
+    }
+
+    if (usage.requests >=
+        VERIFICATION_LIMITS.dailyRequests) {
+
+      blocked.push("Daily purchase request limit reached.");
+    }
+
+    if (usage.points + points.total >
+        VERIFICATION_LIMITS.dailyPoints) {
+
+      blocked.push("Daily purchase points limit exceeded.");
+    }
+
+    if (usage.amount + amount >
+        VERIFICATION_LIMITS.dailyAmount) {
+
+      blocked.push("Daily purchase amount limit exceeded.");
+    }
+
+    if (amount >= VERIFICATION_LIMITS.highAmount) {
+      flags.push("High purchase amount.");
+
+    } else if (
+      amount >= VERIFICATION_LIMITS.mediumAmount
+    ) {
+      flags.push("Elevated purchase amount.");
+    }
+
+    if (!photo) {
+      flags.push("No receipt photo provided.");
+    }
+
+    const today = verificationDay(new Date());
+
+    const similar = records.some(r =>
+      r.program === id &&
+      r.amount === amount &&
+      r.status !== "rejected" &&
+      verificationDay(r.createdAt) === today
+    );
+
+    if (similar) {
+      flags.push("Similar purchase submitted today.");
+    }
+
+    const risk =
+      blocked.length ||
+      amount >= VERIFICATION_LIMITS.highAmount ||
+      flags.length >= 3
+        ? "high"
+        : flags.length
+          ? "medium"
+          : "low";
+
+    return {
+      risk,
+      blocked,
+      flags,
+      usage
+    };
+  }
+
+  function clearReceiptPhoto() {
+    receiptPhotoVersion++;
+
+    receiptPhoto = null;
+
+    receiptPhotoLoading = false;
+
+    const input = $("gasgoReceiptPhoto");
+
+    if (input) input.value = "";
+
+    const preview = $("gasgoReceiptPreview");
+
+    if (preview) preview.replaceChildren();
+
+    const status = $("gasgoReceiptPhotoStatus");
+
+    if (status) {
+      status.textContent = "No photo selected.";
+    }
+  }
+
+  async function processReceiptPhoto(file) {
+    if (!file ||
+        !file.type.startsWith("image/")) {
+
+      throw new Error("Select a valid image.");
+    }
+
+    if (file.size >
+        VERIFICATION_LIMITS.maxPhotoBytes) {
+
+      throw new Error("Image exceeds 20 MB.");
+    }
+
+    if (!window.crypto?.subtle) {
+      throw new Error(
+        "Secure connection required for photo hashing."
+      );
+    }
+
+    const bytes = await file.arrayBuffer();
+
+    const digest = await crypto.subtle.digest(
+      "SHA-256",bytes
+    );
+
+    const hash = Array.from(
+      new Uint8Array(digest)
+    ).map(
+      byte => byte.toString(16).padStart(2,"0")
+    ).join("");
+
+    const url = URL.createObjectURL(file);
+
+    try {
+      const image = new Image();
+
+      await new Promise((resolve,reject) => {
+        image.onload = resolve;
+
+        image.onerror = () =>
+          reject(new Error("Unable to read image."));
+
+        image.src = url;
+      });
+
+      if (!image.naturalWidth ||
+          !image.naturalHeight) {
+
+        throw new Error("Invalid image dimensions.");
+      }
+
+      const scale = Math.min(
+        1,
+        1000 / Math.max(
+          image.naturalWidth,
+          image.naturalHeight
+        )
+      );
+
+      const canvas = document.createElement("canvas");
+
+      canvas.width = Math.max(
+        1,Math.round(image.naturalWidth * scale)
+      );
+
+      canvas.height = Math.max(
+        1,Math.round(image.naturalHeight * scale)
+      );
+
+      const ctx = canvas.getContext("2d");
+
+      if (!ctx) {
+        throw new Error("Image processing unavailable.");
+      }
+
+      ctx.fillStyle = "#ffffff";
+
+      ctx.fillRect(
+        0,0,canvas.width,canvas.height
+      );
+
+      ctx.drawImage(
+        image,0,0,canvas.width,canvas.height
+      );
+
+      const data = canvas.toDataURL(
+        "image/jpeg",.65
+      );
+
+      if (data.length > 350000) {
+        throw new Error(
+          "Image too large after compression."
+        );
+      }
+
+      return {hash,data};
+
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function renderVerificationPreview() {
+    const container = $("gasgoVerificationPreview");
+
+    if (!container) return;
+
+    const id = $("purchaseProgram").value;
+
+    const amount = Number(
+      $("purchaseAmount").value
+    );
+
+    const reference = $("gasgoReceiptReference")
+      .value.trim().toUpperCase();
+
+    const points = calculatePoints();
+
+    const result = verificationAssessment(
+      id,amount,reference,points,receiptPhoto
+    );
+
+    container.replaceChildren();
+
+    const heading = document.createElement("strong");
+
+    heading.textContent = "Automatic screening";
+
+    container.appendChild(heading);
+
+    const usage = document.createElement("p");
+
+    usage.textContent =
+      result.usage.requests + "/" +
+      VERIFICATION_LIMITS.dailyRequests +
+      " requests today · " +
+      format(result.usage.points) + "/" +
+      format(VERIFICATION_LIMITS.dailyPoints) +
+      " purchase points reserved or earned";
+
+    container.appendChild(usage);
+
+    if (!reference || amount < 1) return;
+
+    const risk = document.createElement("span");
+
+    risk.className =
+      "verification-risk " + result.risk;
+
+    risk.textContent =
+      result.risk.toUpperCase() + " RISK";
+
+    container.appendChild(risk);
+
+    [
+      ...result.blocked,
+      ...result.flags
+    ].forEach(message => {
+
+      const item = document.createElement("p");
+
+      item.textContent = message;
+
+      container.appendChild(item);
+    });
+
+    if (!result.blocked.length) {
+
+      const note = document.createElement("p");
+
+      note.textContent =
+        "Local checks passed. Manual demo review required.";
+
+      container.appendChild(note);
+    }
+  }
+
+  function ensureVerificationControls() {
+    if ($("gasgoReceiptPhoto")) return;
+
+    const section = document.createElement("section");
+
+    section.className = "verification-section";
+
+    section.innerHTML = `
+      <h3>Receipt Evidence</h3>
+
+      <label for="gasgoReceiptPhoto">
+        Upload receipt photo (optional)
+      </label>
+
+      <input id="gasgoReceiptPhoto"
+             type="file"
+             accept="image/*">
+
+      <p id="gasgoReceiptPhotoStatus">
+        No photo selected.
+      </p>
+
+      <div id="gasgoReceiptPreview"></div>
+
+      <button type="button"
+              id="gasgoRemoveReceipt"
+              class="verification-secondary">
+        Remove photo
+      </button>
+
+      <p class="verification-note">
+        Use sample receipts. Do not upload card
+        numbers, addresses or other sensitive data.
+        Photos remain on this device.
+      </p>
+
+      <div id="gasgoVerificationPreview"
+           class="verification-preview"></div>
+    `;
+
+    const form = $("purchaseForm");
+
+    const submit = form.querySelector(
+      'button[type="submit"],input[type="submit"]'
+    );
+
+    if (submit) {
+      submit.before(section);
+    } else {
+      form.appendChild(section);
+    }
+
+    $("gasgoReceiptPhoto").onchange = async () => {
+
+      const input = $("gasgoReceiptPhoto");
+
+      const file = input.files?.[0];
+
+      const version = ++receiptPhotoVersion;
+
+      receiptPhoto = null;
+
+      $("gasgoReceiptPreview").replaceChildren();
+
+      if (!file) {
+        clearReceiptPhoto();
+        renderVerificationPreview();
+        return;
+      }
+
+      receiptPhotoLoading = true;
+
+      $("gasgoReceiptPhotoStatus").textContent =
+        "Processing receipt...";
+
+      try {
+
+        const result = await processReceiptPhoto(file);
+
+        if (version !== receiptPhotoVersion) return;
+
+        receiptPhoto = result;
+
+        const preview = document.createElement("img");
+
+        preview.src = result.data;
+
+        preview.alt = "Receipt preview";
+
+        $("gasgoReceiptPreview").appendChild(preview);
+
+        $("gasgoReceiptPhotoStatus").textContent =
+          "Receipt ready.";
+
+      } catch (error) {
+
+        if (version !== receiptPhotoVersion) return;
+
+        receiptPhoto = null;
+
+        input.value = "";
+
+        $("gasgoReceiptPhotoStatus").textContent =
+          error.message;
+
+      } finally {
+
+        if (version === receiptPhotoVersion) {
+          receiptPhotoLoading = false;
+          renderVerificationPreview();
+        }
+      }
+    };
+
+    $("gasgoRemoveReceipt").onclick = () => {
+      clearReceiptPhoto();
+      renderVerificationPreview();
+    };
+
+    $("gasgoReceiptReference").addEventListener(
+      "input",renderVerificationPreview
+    );
+
+    form.addEventListener("reset",() => {
+      clearReceiptPhoto();
+
+      setTimeout(renderVerificationPreview,0);
+    });
+
+    $("purchaseModal").addEventListener(
+      "close",() => {
+        clearReceiptPhoto();
+        renderVerificationPreview();
+      }
+    );
+  }
+
+  function verifyRecordedPurchase(record) {
+    if (!record ||
+        !program(record.program) ||
+        record.program === "gasgo") {
+
+      return "Invalid merchant.";
+    }
+
+    if (!Number.isFinite(record.amount) ||
+        record.amount < 1 ||
+        record.amount > 500 ||
+        Math.abs(record.amount * 100 -
+          Math.round(record.amount * 100)) > .000001) {
+
+      return "Invalid recorded amount.";
+    }
+
+    const tier = DATA.tiers.find(t =>
+      t.name === record.tier &&
+      t.multiplier === record.multiplier
+    );
+
+    if (!tier) return "Invalid membership multiplier.";
+
+    const expectedBase = Math.floor(
+      record.amount *
+      DATA.settings.pointsPerDollar *
+      tier.multiplier + .000001
+    );
+
+    let expectedBonus = 0;
+
+    if (record.promotionId) {
+
+      const promo = PROMOTIONS.find(
+        item => item.id === record.promotionId
+      );
+
+      if (!promo) return "Unknown promotion.";
+
+      expectedBonus = Math.floor(
+        expectedBase * (promo.multiplier - 1)
+      ) + promo.bonus;
+    }
+
+    if (record.points !== expectedBase + expectedBonus) {
+      return "Recorded points do not match calculation.";
+    }
+
+    if (record.basePoints != null &&
+        record.basePoints !== expectedBase) {
+
+      return "Recorded base points do not match.";
+    }
+
+    if (record.promotionBonus != null &&
+        record.promotionBonus !== expectedBonus) {
+
+      return "Recorded bonus points do not match.";
+    }
+
+    if (state.transactions.some(
+      t => t.purchaseId === record.id
+    )) {
+      return "Purchase points already credited.";
+    }
+
+    if (getPurchaseRecords().some(r =>
+      r.id !== record.id &&
+      r.status === "approved" &&
+      r.program === record.program &&
+      r.reference === record.reference
+    )) {
+      return "Duplicate approved receipt.";
+    }
+
+    if (record.receiptPhotoHash &&
+        getPurchaseRecords().some(r =>
+          r.id !== record.id &&
+          r.status === "approved" &&
+          r.receiptPhotoHash === record.receiptPhotoHash
+        )) {
+
+      return "Duplicate approved receipt photo.";
+    }
+
+    return null;
+  }
+
+  function renderVerificationRecord(card,record) {
+    const section = document.createElement("div");
+
+    section.className = "verification-record";
+
+    const risk = document.createElement("span");
+
+    risk.className = "verification-risk " +
+      (record.verification?.risk || "legacy");
+
+    risk.textContent = record.verification
+      ? record.verification.risk.toUpperCase() + " RISK"
+      : "LEGACY RECORD";
+
+    section.appendChild(risk);
+
+    const evidence = document.createElement("p");
+
+    evidence.textContent = record.receiptPhoto
+      ? "Receipt evidence attached"
+      : "No receipt evidence";
+
+    section.appendChild(evidence);
+
+    if (record.receiptPhoto &&
+        /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/
+          .test(record.receiptPhoto)) {
+
+      const details = document.createElement("details");
+
+      const summary = document.createElement("summary");
+
+      summary.textContent = "View receipt photo";
+
+      const image = document.createElement("img");
+
+      image.src = record.receiptPhoto;
+
+      image.alt = "Submitted receipt";
+
+      details.append(summary,image);
+
+      section.appendChild(details);
+    }
+
+    (record.verification?.flags || [])
+      .forEach(flag => {
+
+        const line = document.createElement("p");
+
+        line.textContent = flag;
+
+        section.appendChild(line);
+      });
+
+    if (record.reviewedAt) {
+
+      const reviewed = document.createElement("p");
+
+      reviewed.textContent =
+        "Reviewed: " + formatDate(record.reviewedAt);
+
+      section.appendChild(reviewed);
+    }
+
+    if (record.reviewReason) {
+
+      const reason = document.createElement("p");
+
+      reason.textContent =
+        "Review reason: " + record.reviewReason;
+
+      section.appendChild(reason);
+    }
+
+    card.appendChild(section);
+  }
+
+  function openPurchaseReview(id) {
+    state = loadState();
+
+    const record = getPurchaseRecords().find(
+      item => item.id === id
+    );
+
+    if (!record || record.status !== "pending") {
+      renderAll();
+      return;
+    }
+
+    const existing = $("gasgoPurchaseReviewDialog");
+
+    if (existing) existing.remove();
+
+    const dialog = document.createElement("dialog");
+
+    dialog.id = "gasgoPurchaseReviewDialog";
+
+    dialog.className =
+      "rewards-modal verification-dialog";
+
+    const heading = document.createElement("h2");
+
+    heading.textContent = "Purchase Review";
+
+    const description = document.createElement("p");
+
+    description.textContent =
+      record.merchant + " · $" +
+      Number(record.amount).toFixed(2) +
+      " · " + format(record.points) + " pts";
+
+    dialog.append(heading,description);
+
+    renderVerificationRecord(dialog,record);
+
+    const issue = verifyRecordedPurchase(record);
+
+    const result = document.createElement("p");
+
+    result.textContent = issue ||
+      "Recorded points calculation passed.";
+
+    dialog.appendChild(result);
+
+    const label = document.createElement("label");
+
+    label.textContent = "Review reason";
+
+    const reason = document.createElement("textarea");
+
+    reason.maxLength = 200;
+
+    reason.rows = 3;
+
+    reason.placeholder =
+      "Required for rejection or high-risk approval";
+
+    label.appendChild(reason);
+
+    const approve = document.createElement("button");
+
+    approve.type = "button";
+
+    approve.className = "purchase-primary";
+
+    approve.textContent = "Approve demo purchase";
+
+    approve.disabled = Boolean(issue);
+
+    approve.onclick = () => {
+
+      const value = reason.value.trim();
+
+      if (record.verification?.risk === "high" &&
+          value.length < 3) {
+
+        reason.setCustomValidity(
+          "Enter a reason for high-risk approval."
+        );
+
+        reason.reportValidity();
+
+        return;
+      }
+
+      dialog.close();
+
+      reviewDemoPurchase(id,"approved",value);
+    };
+
+    const reject = document.createElement("button");
+
+    reject.type = "button";
+
+    reject.className = "purchase-reject";
+
+    reject.textContent = "Reject purchase";
+
+    reject.onclick = () => {
+
+      const value = reason.value.trim();
+
+      if (value.length < 3) {
+
+        reason.setCustomValidity(
+          "Enter a rejection reason."
+        );
+
+        reason.reportValidity();
+
+        return;
+      }
+
+      dialog.close();
+
+      reviewDemoPurchase(id,"rejected",value);
+    };
+
+    reason.oninput = () =>
+      reason.setCustomValidity("");
+
+    const close = document.createElement("button");
+
+    close.type = "button";
+
+    close.className = "verification-secondary";
+
+    close.textContent = "Cancel";
+
+    close.onclick = () => dialog.close();
+
+    const notice = document.createElement("p");
+
+    notice.className = "verification-note";
+
+    notice.textContent =
+      "Local demo review. This does not verify " +
+      "that a real purchase occurred.";
+
+    dialog.append(
+      label,approve,reject,close,notice
+    );
+
+    dialog.addEventListener(
+      "close",
+      () => dialog.remove(),
+      {once:true}
+    );
+
+    document.body.appendChild(dialog);
+
+    dialog.showModal();
+  }
+
   function simulatePurchase(event) {
     event.preventDefault();
 
@@ -1605,6 +2766,22 @@
       return;
     }
 
+
+    if (receiptPhotoLoading) {
+      notify("Wait for receipt processing.",true);
+      return;
+    }
+
+    const assessment = verificationAssessment(
+      id,amount,reference,points,receiptPhoto
+    );
+
+    if (assessment.blocked.length) {
+      notify(assessment.blocked[0],true);
+      renderVerificationPreview();
+      return;
+    }
+
     const records = getPurchaseRecords();
 
     if (records.some(record =>
@@ -1639,6 +2816,14 @@
       multiplier: getTier().multiplier,
       status: "pending",
       source: "demo",
+      receiptPhoto: receiptPhoto?.data || null,
+      receiptPhotoHash: receiptPhoto?.hash || null,
+      verification: {
+        version: 1,
+        risk: assessment.risk,
+        flags: assessment.flags,
+        checkedAt: new Date().toISOString()
+      },
       createdAt: new Date().toISOString()
     });
 
@@ -1659,7 +2844,7 @@
     );
   }
 
-  function reviewDemoPurchase(id, decision) {
+  function reviewDemoPurchase(id, decision, reason = "") {
     if (!["approved","rejected"].includes(decision)) {
       return;
     }
@@ -1682,6 +2867,33 @@
 
     if (record.source !== "demo") return;
 
+    reason = String(reason).trim().slice(0,200);
+
+    if (decision === "rejected" &&
+        reason.length < 3) {
+
+      notify("Rejection reason required.",true);
+      return;
+    }
+
+    if (decision === "approved") {
+
+      const issue = verifyRecordedPurchase(record);
+
+      if (issue) {
+        notify(issue,true);
+        return;
+      }
+
+      if (record.verification?.risk === "high" &&
+          reason.length < 3) {
+
+        notify("High-risk approval reason required.",true);
+        return;
+      }
+    }
+
+
     if (decision === "approved" &&
         (!Number.isSafeInteger(record.points) ||
          record.points <= 0)) {
@@ -1695,6 +2907,11 @@
     );
 
     record.status = decision;
+
+    record.reviewReason = reason ||
+      "Approved through local demo review.";
+
+    record.reviewSource = "local-demo";
 
     record.reviewedAt =
       new Date().toISOString();
@@ -1874,32 +3091,23 @@
         card.appendChild(promotion);
       }
 
+
+      renderVerificationRecord(card,record);
+
       if (record.status === "pending") {
-        const actions = document.createElement("div");
 
-        actions.className = "purchase-actions";
+        const review = document.createElement("button");
 
-        const approve = document.createElement("button");
+        review.type = "button";
 
-        approve.type = "button";
-        approve.className = "purchase-primary";
-        approve.textContent = "Demo approve";
+        review.className = "purchase-primary";
 
-        approve.onclick = () =>
-          reviewDemoPurchase(record.id,"approved");
+        review.textContent = "Review purchase";
 
-        const reject = document.createElement("button");
+        review.onclick = () =>
+          openPurchaseReview(record.id);
 
-        reject.type = "button";
-        reject.className = "purchase-reject";
-        reject.textContent = "Demo reject";
-
-        reject.onclick = () =>
-          reviewDemoPurchase(record.id,"rejected");
-
-        actions.append(approve,reject);
-
-        card.appendChild(actions);
+        card.appendChild(review);
       }
 
       container.appendChild(card);
@@ -1925,6 +3133,8 @@
   }
 
   function carWashStatus(record) {
+    if (record.usedAt) return "Used";
+
     if (!record.expiresAt) return "Unknown";
 
     if (Date.now() >=
@@ -2267,8 +3477,13 @@
       date
     });
 
+    const redemptionId = uid();
+
+    state.transactions[0].redemptionId =
+      redemptionId;
+
     state.redemptions.unshift({
-      id: uid(),
+      id: redemptionId,
       rewardId: reward.id,
       name: reward.name,
       program: reward.program,
@@ -2329,6 +3544,797 @@
     });
   }
 
+
+  /* GASGO TRANSACTION HISTORY V2 */
+
+  function transactionDay(date) {
+    const value = new Date(date);
+
+    if (!Number.isFinite(value.getTime())) {
+      return "";
+    }
+
+    const parts = new Intl.DateTimeFormat(
+      "en-US",{
+        timeZone:"America/Puerto_Rico",
+        year:"numeric",
+        month:"2-digit",
+        day:"2-digit"
+      }
+    ).formatToParts(value);
+
+    const get = type => parts.find(
+      part => part.type === type
+    )?.value;
+
+    return get("year") + "-" +
+      get("month") + "-" + get("day");
+  }
+
+  function transactionPurchase(t) {
+    return getPurchaseRecords().find(
+      record => record.id === t.purchaseId
+    );
+  }
+
+  function transactionRedemption(t) {
+    if (t.type !== "redeemed") return null;
+
+    if (t.redemptionId) {
+      return state.redemptions.find(
+        record => record.id === t.redemptionId
+      );
+    }
+
+    const matches = state.redemptions.filter(
+      record =>
+        record.program === t.program &&
+        record.date === t.date &&
+        record.points === t.points &&
+        record.name === t.title
+    );
+
+    return matches.length === 1
+      ? matches[0] : null;
+  }
+
+  function transactionCategory(t) {
+    if (t.type === "redeemed") return "redemption";
+
+    if (t.purchaseId) return "purchase";
+
+    if (/birthday/i.test(t.title)) return "birthday";
+
+    if (/welcome/i.test(t.title)) return "welcome";
+
+    return "other";
+  }
+
+  function transactionCategoryLabel(t) {
+    return {
+      redemption:"Reward redemption",
+      purchase:"Approved purchase",
+      birthday:"Birthday bonus",
+      welcome:"Welcome bonus",
+      other:"Other activity"
+    }[transactionCategory(t)];
+  }
+
+  function transactionMerchant(t) {
+    return transactionPurchase(t)?.merchant ||
+      transactionRedemption(t)?.merchant ||
+      program(t.program)?.name ||
+      "GasGo";
+  }
+
+  function transactionBonus(t) {
+    const purchase = transactionPurchase(t);
+
+    const bonus =
+      purchase?.promotionBonus ??
+      t.promotionBonus;
+
+    if (Number.isSafeInteger(bonus) &&
+        bonus >= 0 &&
+        bonus <= t.points) {
+      return bonus;
+    }
+
+    return t.promotionId ? null : 0;
+  }
+
+  function transactionBase(t) {
+    if (transactionCategory(t) !== "purchase") {
+      return null;
+    }
+
+    const purchase = transactionPurchase(t);
+
+    if (Number.isSafeInteger(purchase?.basePoints) &&
+        purchase.basePoints >= 0 &&
+        purchase.basePoints <= t.points) {
+      return purchase.basePoints;
+    }
+
+    const bonus = transactionBonus(t);
+
+    return bonus === null
+      ? null : t.points - bonus;
+  }
+
+  function transactionBalances() {
+    const results = new Map();
+
+    DATA.programs.forEach(p => {
+
+      const records = state.transactions.filter(
+        t => t.program === p.id
+      );
+
+      let running = 0;
+
+      const temporary = new Map();
+
+      let valid = true;
+
+      const ids = new Set();
+
+      [...records].reverse().forEach(t => {
+
+        if (!t.id ||
+            ids.has(t.id) ||
+            !Number.isSafeInteger(t.points) ||
+            t.points <= 0 ||
+            !["earned","redeemed"].includes(t.type)) {
+
+          valid = false;
+          return;
+        }
+
+        ids.add(t.id);
+
+        running += t.type === "earned"
+          ? t.points : -t.points;
+
+        if (running < 0 ||
+            !Number.isSafeInteger(running)) {
+          valid = false;
+        }
+
+        temporary.set(t.id,running);
+      });
+
+      if (valid && running === balance(p.id)) {
+        temporary.forEach(
+          (value,id) => results.set(id,value)
+        );
+      }
+    });
+
+    return results;
+  }
+
+  function filteredTransactions() {
+    const type = $("historyFilter").value;
+
+    const category =
+      $("gasgoHistoryCategory").value;
+
+    const brand =
+      $("gasgoHistoryBrand").value;
+
+    const from =
+      $("gasgoHistoryFrom").value;
+
+    const to =
+      $("gasgoHistoryTo").value;
+
+    const query =
+      $("gasgoHistorySearch").value
+        .trim().toLowerCase();
+
+    if (from && to && from > to) return [];
+
+    return state.transactions.filter(t => {
+
+      if (type !== "all" && t.type !== type) {
+        return false;
+      }
+
+      if (category === "promotion") {
+        if (!t.promotionId) return false;
+
+      } else if (
+        category !== "all" &&
+        transactionCategory(t) !== category
+      ) {
+        return false;
+      }
+
+      const purchase = transactionPurchase(t);
+
+      if (brand !== "all" &&
+          (purchase?.program || t.program) !== brand) {
+        return false;
+      }
+
+      const day = transactionDay(t.date);
+
+      if (from && (!day || day < from)) return false;
+
+      if (to && (!day || day > to)) return false;
+
+      const searchable = [
+        t.title,
+        transactionMerchant(t),
+        transactionCategoryLabel(t),
+        purchase?.reference,
+        purchase?.promotionName,
+        transactionRedemption(t)?.code
+      ].join(" ").toLowerCase();
+
+      return !query || searchable.includes(query);
+    });
+  }
+
+  function historyField(label,value) {
+    const field = document.createElement("div");
+
+    field.className = "history-v2-field";
+
+    const name = document.createElement("small");
+
+    name.textContent = label;
+
+    const content = document.createElement("strong");
+
+    content.textContent = String(value ?? "Unavailable");
+
+    field.append(name,content);
+
+    return field;
+  }
+
+  function renderMonthlyHistory() {
+    const container = $("gasgoMonthlyHistory");
+
+    container.replaceChildren();
+
+    const month = $("gasgoHistoryMonth").value ||
+      transactionDay(new Date()).slice(0,7);
+
+    const records = state.transactions.filter(
+      t => transactionDay(t.date).slice(0,7) === month
+    );
+
+    const earned = records.filter(
+      t => t.type === "earned"
+    ).reduce((sum,t) => sum + t.points,0);
+
+    const redeemed = records.filter(
+      t => t.type === "redeemed"
+    ).reduce((sum,t) => sum + t.points,0);
+
+    const promotions = records.reduce(
+      (sum,t) => sum + (transactionBonus(t) || 0),
+      0
+    );
+
+    const unknownBonuses = records.some(
+      t => transactionBonus(t) === null
+    );
+
+    const net = earned - redeemed;
+
+    container.append(
+      historyField("Points earned",format(earned)),
+      historyField("Points redeemed",format(redeemed)),
+      historyField(
+        "Recorded promotion points",
+        format(promotions) +
+          (unknownBonuses ? " (partial)" : "")
+      ),
+      historyField(
+        "Net points",
+        (net >= 0 ? "+" : "-") +
+          format(Math.abs(net))
+      )
+    );
+  }
+
+  function openTransactionDetails(id) {
+    const t = state.transactions.find(
+      item => item.id === id
+    );
+
+    if (!t) return;
+
+    const existing = $("gasgoTransactionDialog");
+
+    if (existing) existing.remove();
+
+    const dialog = document.createElement("dialog");
+
+    dialog.id = "gasgoTransactionDialog";
+
+    dialog.className =
+      "rewards-modal history-v2-dialog";
+
+    const title = document.createElement("h2");
+
+    title.textContent = t.title;
+
+    const fields = document.createElement("div");
+
+    fields.className = "history-v2-details";
+
+    const purchase = transactionPurchase(t);
+
+    const redemption = transactionRedemption(t);
+
+    const balances = transactionBalances();
+
+    const base = transactionBase(t);
+
+    const bonus = transactionBonus(t);
+
+    fields.append(
+      historyField("Transaction ID",t.id),
+      historyField("Type",transactionCategoryLabel(t)),
+      historyField("Date",formatDate(t.date)),
+      historyField("Merchant",transactionMerchant(t)),
+      historyField(
+        "Points account",
+        program(t.program)?.name || t.program
+      ),
+      historyField(
+        "Points",
+        (t.type === "earned" ? "+" : "-") +
+          format(t.points)
+      ),
+      historyField(
+        "Balance after transaction",
+        balances.has(t.id)
+          ? format(balances.get(t.id)) + " pts"
+          : "Unavailable"
+      )
+    );
+
+    if (purchase) {
+
+      fields.append(
+        historyField(
+          "Purchase amount",
+          "$" + Number(purchase.amount).toFixed(2)
+        ),
+        historyField(
+          "Receipt reference",
+          purchase.reference
+        ),
+        historyField(
+          "Membership at submission",
+          purchase.tier
+        ),
+        historyField(
+          "Base points",
+          base === null ? "Unavailable" : format(base)
+        ),
+        historyField(
+          "Promotion points",
+          bonus === null ? "Unavailable" : format(bonus)
+        ),
+        historyField(
+          "Promotion",
+          purchase.promotionName || "None"
+        )
+      );
+    }
+
+    if (redemption) {
+
+      fields.append(
+        historyField("Reward",redemption.name),
+        historyField("Demo code",redemption.code)
+      );
+
+      if (redemption.expiresAt) {
+
+        fields.append(
+          historyField(
+            "Expiration",
+            formatDate(redemption.expiresAt)
+          ),
+          historyField(
+            "Coupon status",
+            carWashStatus(redemption)
+          )
+        );
+      }
+    }
+
+    const notice = document.createElement("p");
+
+    notice.className = "history-v2-note";
+
+    notice.textContent =
+      "Demo transaction. Historical balances " +
+      "are reconstructed only when the recorded " +
+      "account activity reconciles with its balance.";
+
+    const close = document.createElement("button");
+
+    close.type = "button";
+
+    close.className = "history-v2-button";
+
+    close.textContent = "Close";
+
+    close.onclick = () => dialog.close();
+
+    dialog.addEventListener(
+      "close",
+      () => dialog.remove(),
+      {once:true}
+    );
+
+    dialog.append(title,fields,notice,close);
+
+    document.body.appendChild(dialog);
+
+    dialog.showModal();
+  }
+
+  function historyCSVCell(value) {
+    let text = String(value ?? "");
+
+    // Prevent spreadsheet formula execution.
+    if (/^[\s]*[=+\-@]/.test(text) ||
+        /^[\t\r\n]/.test(text)) {
+      text = "'" + text;
+    }
+
+    return '"' + text.replace(/"/g,'""') + '"';
+  }
+
+  function exportTransactionHistory() {
+    const records = filteredTransactions();
+
+    if (!records.length) {
+      notify("No transactions to export.",true);
+      return;
+    }
+
+    const balances = transactionBalances();
+
+    const rows = [[
+      "Transaction ID",
+      "Date ISO",
+      "Date Puerto Rico",
+      "Type",
+      "Merchant",
+      "Points account",
+      "Description",
+      "Points earned",
+      "Points redeemed",
+      "Base purchase points",
+      "Promotion points",
+      "Balance after transaction"
+    ]];
+
+    records.forEach(t => {
+
+      const base = transactionBase(t);
+
+      const bonus = transactionBonus(t);
+
+      rows.push([
+        t.id,
+        t.date,
+        formatDate(t.date),
+        transactionCategoryLabel(t),
+        transactionMerchant(t),
+        program(t.program)?.name || t.program,
+        t.title,
+        t.type === "earned" ? t.points : 0,
+        t.type === "redeemed" ? t.points : 0,
+        base ?? "",
+        bonus ?? "",
+        balances.get(t.id) ?? ""
+      ]);
+    });
+
+    const csv = "\uFEFF" + rows.map(
+      row => row.map(historyCSVCell).join(",")
+    ).join("\r\n");
+
+    const blob = new Blob([csv],{
+      type:"text/csv;charset=utf-8;"
+    });
+
+    const url = URL.createObjectURL(blob);
+
+    const link = document.createElement("a");
+
+    link.href = url;
+
+    link.download =
+      "GasGo-Rewards-" +
+      transactionDay(new Date()) +
+      ".csv";
+
+    document.body.appendChild(link);
+
+    link.click();
+
+    link.remove();
+
+    setTimeout(
+      () => URL.revokeObjectURL(url),
+      30000
+    );
+  }
+
+  function ensureHistoryControls() {
+    if ($("gasgoHistoryControls")) return;
+
+    const container = document.createElement("section");
+
+    container.id = "gasgoHistoryControls";
+
+    container.className = "history-v2-controls";
+
+    container.innerHTML = `
+      <h2>Monthly Activity</h2>
+
+      <label for="gasgoHistoryMonth">Month</label>
+
+      <input id="gasgoHistoryMonth" type="month">
+
+      <div id="gasgoMonthlyHistory"
+           class="history-v2-grid"></div>
+
+      <h2>Transaction Filters</h2>
+
+      <label for="gasgoHistorySearch">
+        Search transactions
+      </label>
+
+      <input id="gasgoHistorySearch"
+             type="search"
+             placeholder="Merchant, reward or receipt">
+
+      <label for="gasgoHistoryCategory">Category</label>
+
+      <select id="gasgoHistoryCategory">
+        <option value="all">All categories</option>
+        <option value="purchase">Purchases</option>
+        <option value="promotion">Promotions</option>
+        <option value="birthday">Birthday bonuses</option>
+        <option value="welcome">Welcome bonuses</option>
+        <option value="redemption">Redemptions</option>
+        <option value="other">Other activity</option>
+      </select>
+
+      <label for="gasgoHistoryBrand">Brand</label>
+
+      <select id="gasgoHistoryBrand">
+        <option value="all">All brands</option>
+      </select>
+
+      <div class="history-v2-grid">
+        <div>
+          <label for="gasgoHistoryFrom">From</label>
+          <input id="gasgoHistoryFrom" type="date">
+        </div>
+
+        <div>
+          <label for="gasgoHistoryTo">To</label>
+          <input id="gasgoHistoryTo" type="date">
+        </div>
+      </div>
+
+      <button type="button"
+              id="gasgoHistoryReset"
+              class="history-v2-secondary">
+        Reset filters
+      </button>
+
+      <button type="button"
+              id="gasgoHistoryExport"
+              class="history-v2-button">
+        Export filtered history (CSV)
+      </button>
+
+      <p id="gasgoHistoryCount"
+         class="history-v2-note"></p>
+
+      <p class="history-v2-note">
+        Only credited points and completed redemptions
+        appear in this ledger. Pending and rejected
+        purchases remain in Purchase Activity.
+      </p>
+    `;
+
+    $("transactionHistory").before(container);
+
+    $("gasgoHistoryMonth").value =
+      transactionDay(new Date()).slice(0,7);
+
+    DATA.programs.forEach(p => {
+
+      const option = document.createElement("option");
+
+      option.value = p.id;
+
+      option.textContent = p.name;
+
+      $("gasgoHistoryBrand").appendChild(option);
+    });
+
+    [
+      "gasgoHistoryMonth",
+      "gasgoHistoryCategory",
+      "gasgoHistoryBrand",
+      "gasgoHistoryFrom",
+      "gasgoHistoryTo"
+    ].forEach(id => {
+      $(id).addEventListener("change",renderHistory);
+    });
+
+    $("gasgoHistorySearch").addEventListener(
+      "input",renderHistory
+    );
+
+    $("gasgoHistoryReset").onclick = () => {
+
+      $("historyFilter").value = "all";
+
+      $("gasgoHistoryCategory").value = "all";
+
+      $("gasgoHistoryBrand").value = "all";
+
+      $("gasgoHistorySearch").value = "";
+
+      $("gasgoHistoryFrom").value = "";
+
+      $("gasgoHistoryTo").value = "";
+
+      renderHistory();
+    };
+
+    $("gasgoHistoryExport").onclick =
+      exportTransactionHistory;
+  }
+
+  function renderTransactionHistoryV2() {
+    ensureHistoryControls();
+
+    renderMonthlyHistory();
+
+    const records = filteredTransactions();
+
+    const container = $("transactionHistory");
+
+    container.replaceChildren();
+
+    const from = $("gasgoHistoryFrom").value;
+
+    const to = $("gasgoHistoryTo").value;
+
+    $("gasgoHistoryCount").textContent =
+      from && to && from > to
+        ? "Invalid date range."
+        : format(records.length) +
+          " matching transactions";
+
+    if (!records.length) {
+
+      const empty = document.createElement("div");
+
+      empty.className = "empty-state";
+
+      empty.textContent =
+        "No matching transactions.";
+
+      container.appendChild(empty);
+
+      return;
+    }
+
+    const balances = transactionBalances();
+
+    records.forEach(t => {
+
+      const card = document.createElement("article");
+
+      card.className = "history-v2-transaction";
+
+      const top = document.createElement("div");
+
+      top.className = "history-v2-transaction-top";
+
+      const info = document.createElement("div");
+
+      const title = document.createElement("h3");
+
+      title.textContent = t.title;
+
+      const description = document.createElement("p");
+
+      description.textContent =
+        transactionMerchant(t) +
+        " · " + formatDate(t.date);
+
+      const category = document.createElement("small");
+
+      category.textContent =
+        transactionCategoryLabel(t);
+
+      info.append(title,description,category);
+
+      const amount = document.createElement("strong");
+
+      amount.className = t.type === "earned"
+        ? "history-v2-earned"
+        : "history-v2-spent";
+
+      amount.textContent =
+        (t.type === "earned" ? "+" : "-") +
+        format(t.points);
+
+      top.append(info,amount);
+
+      card.appendChild(top);
+
+      const base = transactionBase(t);
+
+      const bonus = transactionBonus(t);
+
+      if (t.promotionId) {
+
+        const promo = document.createElement("p");
+
+        promo.className = "history-v2-promotion";
+
+        promo.textContent =
+          (base === null ? "Unknown" : format(base)) +
+          " base + " +
+          (bonus === null ? "unknown" : format(bonus)) +
+          " promotion points";
+
+        card.appendChild(promo);
+      }
+
+      if (balances.has(t.id)) {
+
+        const after = document.createElement("p");
+
+        after.className = "history-v2-note";
+
+        after.textContent =
+          "Account balance after: " +
+          format(balances.get(t.id)) + " pts";
+
+        card.appendChild(after);
+      }
+
+      const details = document.createElement("button");
+
+      details.type = "button";
+
+      details.className = "history-v2-secondary";
+
+      details.textContent = "View details";
+
+      details.onclick = () =>
+        openTransactionDetails(t.id);
+
+      card.appendChild(details);
+
+      container.appendChild(card);
+    });
+  }
+
   function renderHistory() {
     $("historyEarned").textContent =
       format(state.lifetimePoints);
@@ -2336,46 +4342,7 @@
     $("historySpent").textContent =
       format(state.totalRedeemed);
 
-    const filter = $("historyFilter").value;
-
-    const transactions = state.transactions.filter(t =>
-      filter === "all" || t.type === filter
-    );
-
-    $("transactionHistory").innerHTML =
-      transactions.length
-        ? transactions.map(t => `
-          <article class="transaction-card">
-
-            <div class="transaction-icon">
-              ${t.type === "earned" ? "⚡" : "🎁"}
-            </div>
-
-            <div class="transaction-info">
-
-              <h3>${escapeHTML(t.title)}</h3>
-
-              <p>
-                ${escapeHTML(program(t.program)?.name || "GasGo")}
-                · ${formatDate(t.date)}
-              </p>
-
-            </div>
-
-            <div class="transaction-points ${
-              t.type === "earned" ? "earned" : "redeemed"
-            }">
-
-              ${t.type === "earned" ? "+" : "-"}
-              ${format(t.points)}
-
-            </div>
-
-          </article>
-        `).join("")
-        : `<div class="empty-state">
-            No transactions yet.
-           </div>`;
+    renderTransactionHistoryV2();
 
     $("redeemedRewards").innerHTML =
       state.redemptions.length
@@ -3204,6 +5171,7 @@
     renderCarWashCoupons();
     renderMembershipHistory();
     updatePurchasePreview();
+    refreshDigitalCard();
     showMembershipCelebration();
   }
 
