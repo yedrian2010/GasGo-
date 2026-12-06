@@ -8677,3 +8677,84 @@ App.renderVehicle = function (...args) {
     App.renderEmptyGarage();
     return result;
 };
+
+
+App.skipOnboarding = function () {
+    localStorage.setItem(
+        App.STORAGE.onboarding,
+        JSON.stringify(true)
+    );
+
+    const modal = App.$("onboarding") ||
+                  App.$("onboardingModal");
+
+    modal?.classList.remove("open");
+
+    App.renderEmptyGarage();
+    App.showScreen("home");
+};
+
+
+/* GASGO RESET DIALOG V1 */
+
+App.resetApp = function () {
+    if (document.getElementById("gasgoResetDialog")) return;
+
+    const dialog = document.createElement("div");
+    dialog.id = "gasgoResetDialog";
+
+    dialog.style.cssText = `
+        position: fixed;
+        inset: 0;
+        z-index: 999999;
+        background: rgba(0,0,0,.75);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+    `;
+
+    dialog.innerHTML = `
+        <div style="background:#151b17;color:white;
+                    padding:24px;border-radius:22px;
+                    width:100%;max-width:380px;">
+            <h2>Reset GasGo?</h2>
+            <p style="margin:16px 0;">
+                Your saved vehicle, fuel logs and app
+                setup will be removed from this device.
+            </p>
+            <button id="gasgoConfirmReset"
+                style="background:#dc3545;color:white;
+                       padding:14px;width:100%;
+                       border:0;border-radius:12px;">
+                Reset GasGo
+            </button>
+            <button id="gasgoCancelReset"
+                style="background:transparent;color:white;
+                       padding:14px;width:100%;border:0;">
+                Cancel
+            </button>
+        </div>
+    `;
+
+    document.body.appendChild(dialog);
+
+    document.getElementById("gasgoCancelReset")
+        .onclick = () => dialog.remove();
+
+    document.getElementById("gasgoConfirmReset")
+        .onclick = () => {
+            try {
+                Object.values(App.STORAGE).forEach(key => {
+                    localStorage.removeItem(key);
+                });
+
+                window.location.reload();
+            } catch (error) {
+                dialog.textContent = "Reset error: " + error.message;
+            }
+        };
+};
+
+/* GASGO RESET PUBLIC BINDING */
+window.GasGoApp.resetApp = App.resetApp;
