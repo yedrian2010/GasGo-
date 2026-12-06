@@ -1111,8 +1111,528 @@
      RENDER ENGINE
      ========================================= */
 
+
+  /* GASGO BIRTHDAY REWARDS V1 */
+
+  function birthdayToday() {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/Puerto_Rico",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric"
+    }).formatToParts(new Date());
+
+    const values = Object.fromEntries(
+      parts.map(part => [part.type, part.value])
+    );
+
+    return {
+      year: Number(values.year),
+      month: Number(values.month),
+      day: Number(values.day)
+    };
+  }
+
+  function birthdayDate(year, month, day) {
+    const lastDay = new Date(
+      Date.UTC(year, month, 0)
+    ).getUTCDate();
+
+    return Date.UTC(
+      year,
+      month - 1,
+      Math.min(day, lastDay)
+    );
+  }
+
+  function birthdayDaysRemaining() {
+    if (!state.birthday) return null;
+
+    const today = birthdayToday();
+
+    const current = Date.UTC(
+      today.year,
+      today.month - 1,
+      today.day
+    );
+
+    let next = birthdayDate(
+      today.year,
+      state.birthday.month,
+      state.birthday.day
+    );
+
+    if (next < current ||
+        (next === current &&
+         state.birthdayClaimedYear === today.year)) {
+
+      next = birthdayDate(
+        today.year + 1,
+        state.birthday.month,
+        state.birthday.day
+      );
+    }
+
+    return Math.round(
+      (next - current) / 86400000
+    );
+  }
+
+  function saveBirthdayState(previous) {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(state)
+      );
+
+      return true;
+
+    } catch (error) {
+      state = previous;
+
+      notify(
+        "Unable to save birthday rewards.",
+        true
+      );
+
+      return false;
+    }
+  }
+
+  function claimBirthdayReward() {
+    state = loadState();
+
+    const today = birthdayToday();
+
+    if (!state.birthday) return;
+
+    const current = Date.UTC(
+      today.year,
+      today.month - 1,
+      today.day
+    );
+
+    const birthday = birthdayDate(
+      today.year,
+      state.birthday.month,
+      state.birthday.day
+    );
+
+    if (current !== birthday) {
+      notify(
+        "Your birthday reward is not available yet.",
+        true
+      );
+
+      renderAll();
+      return;
+    }
+
+    if (state.birthdayClaimedYear === today.year) {
+      notify(
+        "Birthday reward already claimed this year.",
+        true
+      );
+
+      renderAll();
+      return;
+    }
+
+    const previous = JSON.parse(
+      JSON.stringify(state)
+    );
+
+    const bonus = DATA.settings.birthdayBonus;
+
+    addPoints(
+      "gasgo",
+      bonus,
+      "Annual Birthday Bonus"
+    );
+
+    state.birthdayClaimedYear = today.year;
+
+    if (!saveBirthdayState(previous)) {
+      renderAll();
+      return;
+    }
+
+    renderAll();
+
+    notify(
+      "Happy birthday! You earned "
+      + format(bonus)
+      + " demo points."
+    );
+  }
+
+  function renderBirthdayRewards() {
+    const container = $("gasgoBirthdayRewards");
+
+    if (!container) return;
+
+    container.replaceChildren();
+
+    const heading = document.createElement("div");
+
+    heading.className = "birthday-heading";
+
+    heading.innerHTML = `
+      <span class="birthday-icon">🎂</span>
+      <div>
+        <h2>Birthday Rewards</h2>
+        <p>A little gift from GasGo.</p>
+      </div>
+    `;
+
+    container.appendChild(heading);
+
+    const bonus = document.createElement("div");
+
+    bonus.className = "birthday-bonus";
+
+    bonus.innerHTML = `
+      <small>ANNUAL BIRTHDAY BONUS</small>
+      <strong>1,200 pts</strong>
+      <span>$3.60 in demo rewards</span>
+    `;
+
+    container.appendChild(bonus);
+
+    if (!state.birthday) {
+      const form = document.createElement("form");
+
+      form.className = "birthday-form";
+
+      form.innerHTML = `
+        <p>Register your birthday to unlock
+           your annual reward.</p>
+
+
+        <label for="birthdayName">First name</label>
+
+        <input id="birthdayName"
+               type="text"
+               maxlength="40"
+               autocomplete="given-name"
+               placeholder="Your first name"
+               required>
+
+        <label for="birthdayYear">Birth year</label>
+
+        <select id="birthdayYear" required>
+          <option value="">Select year</option>
+        </select>
+
+        <div class="birthday-fields">
+          <div>
+            <label for="birthdayMonth">Month</label>
+            <select id="birthdayMonth" required>
+              <option value="">Select month</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="birthdayDay">Day</label>
+            <select id="birthdayDay" required>
+              <option value="">Select day</option>
+            </select>
+          </div>
+        </div>
+
+        <p class="birthday-note">
+          Your name and birth date are stored locally.
+          Your birthday cannot be edited after
+          registration in this demo.
+        </p>
+
+        <label class="birthday-confirm">
+          <input type="checkbox"
+                 id="birthdayConfirm" required>
+          I confirm this is my birthday.
+        </label>
+
+        <button type="submit"
+                class="birthday-action">
+          Save birthday
+        </button>
+      `;
+
+      container.appendChild(form);
+
+
+      /* GASGO PERSONAL BIRTHDAY V2 */
+
+      const year = $("birthdayYear");
+      const name = $("birthdayName");
+
+      const currentYear = birthdayToday().year;
+
+      for (let i = currentYear; i >= currentYear - 120; i--) {
+        const option = document.createElement("option");
+
+        option.value = i;
+        option.textContent = i;
+
+        year.appendChild(option);
+      }
+
+      const month = $("birthdayMonth");
+      const day = $("birthdayDay");
+
+      for (let i = 1; i <= 12; i++) {
+        const option = document.createElement("option");
+
+        option.value = i;
+
+        option.textContent =
+          new Intl.DateTimeFormat("en-US", {
+            month: "long",
+            timeZone: "UTC"
+          }).format(new Date(
+            Date.UTC(2024,i-1,1)
+          ));
+
+        month.appendChild(option);
+      }
+
+      function updateDays() {
+        day.innerHTML =
+          '<option value="">Select day</option>';
+
+        if (!month.value || !year.value) return;
+
+        const maximum = new Date(
+          Date.UTC(Number(year.value),Number(month.value),0)
+        ).getUTCDate();
+
+        for (let i = 1; i <= maximum; i++) {
+          const option = document.createElement("option");
+
+          option.value = i;
+          option.textContent = i;
+
+          day.appendChild(option);
+        }
+      }
+
+      month.onchange = updateDays;
+      year.onchange = updateDays;
+
+      form.onsubmit = event => {
+        event.preventDefault();
+
+        const selectedMonth = Number(month.value);
+        const selectedDay = Number(day.value);
+
+
+        if (!form.checkValidity()) return;
+
+        const selectedName = name.value.trim();
+        const selectedYear = Number(year.value);
+
+        const today = birthdayToday();
+
+        if (!selectedName ||
+            !Number.isInteger(selectedYear) ||
+            selectedYear < today.year - 120 ||
+            selectedYear > today.year) {
+
+          notify("Enter a valid name and birth year.",true);
+          return;
+        }
+
+        if (Date.UTC(
+              selectedYear,
+              selectedMonth - 1,
+              selectedDay
+            ) > Date.UTC(
+              today.year,
+              today.month - 1,
+              today.day
+            )) {
+
+          notify("Birth date cannot be in the future.",true);
+          return;
+        }
+
+
+        if (selectedMonth < 1 ||
+            selectedMonth > 12 ||
+            selectedDay < 1 ||
+            selectedDay > new Date(
+              Date.UTC(selectedYear,selectedMonth,0)
+            ).getUTCDate()) {
+
+          notify("Invalid birthday.",true);
+          return;
+        }
+
+        state = loadState();
+
+        if (state.birthday) {
+          renderAll();
+          return;
+        }
+
+        const previous = JSON.parse(
+          JSON.stringify(state)
+        );
+
+        state.birthday = {
+          name: selectedName,
+          year: selectedYear,
+          month: selectedMonth,
+          day: selectedDay,
+          registeredAt: new Date().toISOString()
+        };
+
+        if (!saveBirthdayState(previous)) {
+          return;
+        }
+
+        renderAll();
+
+        notify("Birthday registered successfully.");
+      };
+
+      return;
+    }
+
+    const today = birthdayToday();
+
+
+    const days = birthdayDaysRemaining();
+
+    function ordinal(number) {
+      const lastTwo = number % 100;
+
+      if (lastTwo >= 11 && lastTwo <= 13) {
+        return number + "th";
+      }
+
+      return number + (
+        {1:"st",2:"nd",3:"rd"}[number % 10]
+        || "th"
+      );
+    }
+
+    const isBirthday =
+      Date.UTC(today.year,today.month-1,today.day)
+      === birthdayDate(
+        today.year,
+        state.birthday.month,
+        state.birthday.day
+      );
+
+    if (isBirthday) {
+      const greeting = document.createElement("div");
+
+      greeting.className = "birthday-personal-greeting";
+
+      const title = document.createElement("h2");
+
+      const age = today.year - Number(state.birthday.year);
+
+      const ageText =
+        state.birthday.year && age >= 0
+          ? ordinal(age) + " "
+          : "";
+
+      const firstName = state.birthday.name || "";
+
+      title.textContent =
+        "Happy " + ageText + "Birthday"
+        + (firstName ? ", " + firstName : "")
+        + "!";
+
+      const message = document.createElement("p");
+
+      message.textContent =
+        "GasGo wishes you an amazing birthday "
+        + "and another year of great adventures.";
+
+      greeting.append(title,message);
+      container.appendChild(greeting);
+    }
+
+
+    const birthdayLabel = document.createElement("p");
+
+    birthdayLabel.className = "birthday-date";
+
+    birthdayLabel.textContent =
+      (state.birthday.name
+        ? state.birthday.name + " — "
+        : "") + "Your birthday: "
+      + new Intl.DateTimeFormat("en-US", {
+        month: "long",
+        day: "numeric",
+        timeZone: "UTC"
+      }).format(new Date(Date.UTC(
+        2024,
+        state.birthday.month - 1,
+        state.birthday.day
+      )));
+
+    container.appendChild(birthdayLabel);
+
+    const countdown = document.createElement("div");
+
+    countdown.className = "birthday-countdown";
+
+    const number = document.createElement("strong");
+
+    number.textContent =
+      days === 0 ? "Today!" : String(days);
+
+    const label = document.createElement("span");
+
+    label.textContent =
+      days === 0
+        ? "Happy birthday!"
+        : days === 1
+          ? "day until your birthday"
+          : "days until your birthday";
+
+    countdown.append(number,label);
+    container.appendChild(countdown);
+
+    const button = document.createElement("button");
+
+    button.className = "birthday-action";
+
+    const claimed =
+      state.birthdayClaimedYear === today.year;
+
+    button.disabled = claimed || days !== 0;
+
+    button.textContent = claimed
+      ? "Reward claimed this year"
+      : days === 0
+        ? "Claim 1,200 points"
+        : "Available on your birthday";
+
+    button.onclick = claimBirthdayReward;
+
+    container.appendChild(button);
+
+    const note = document.createElement("p");
+
+    note.className = "birthday-note";
+
+    note.textContent =
+      "One demo reward per calendar year. "
+      + "Puerto Rico time. February 29 birthdays "
+      + "are celebrated on February 28 "
+      + "during non-leap years.";
+
+    container.appendChild(note);
+  }
+
   function renderAll() {
     renderMembership();
+    renderBirthdayRewards();
     renderPrograms();
     renderCards();
     renderLevels();

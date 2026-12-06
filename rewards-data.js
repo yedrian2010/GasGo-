@@ -410,8 +410,8 @@ window.GasGoRewardsData = {
       id: "offer02",
       program: "gasgo",
       title: "Birthday Bonus",
-      description: "Celebrate your birthday with 250 bonus points.",
-      bonusPoints: 250,
+      description: "Celebrate your birthday with 1,200 bonus points.",
+      bonusPoints: 1200,
       schedule: "birthday",
       icon: "🎂",
       active: true
@@ -540,3 +540,8 @@ console.log(
 
     data.rewards.unshift(...gasgoRewards);
 })();
+
+
+/* GASGO BIRTHDAY DATA V1 */
+
+window.GasGoRewardsData.settings.birthdayBonus = 1200;

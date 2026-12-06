@@ -1408,3 +1408,184 @@ input[type="checkbox"] {
 .points-balance {
     flex-wrap: wrap;
 }
+
+
+/* GASGO BIRTHDAY UI V1 */
+
+.birthday-rewards-card {
+    padding: 20px;
+    margin: 16px 0;
+    border: 1px solid rgba(34,197,94,.3);
+    border-radius: 22px;
+    background: rgba(34,197,94,.05);
+}
+
+.birthday-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.birthday-heading h2 {
+    margin: 0 0 4px;
+    font-size: 19px;
+}
+
+.birthday-heading p {
+    margin: 0;
+    font-size: 13px;
+    opacity: .7;
+}
+
+.birthday-icon {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    background: rgba(34,197,94,.12);
+    font-size: 25px;
+}
+
+.birthday-bonus {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 18px;
+    border-radius: 16px;
+    background: #123b25;
+    color: #fff;
+}
+
+.birthday-bonus small {
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: #86efac;
+}
+
+.birthday-bonus strong {
+    font-size: 34px;
+}
+
+.birthday-bonus span {
+    font-size: 14px;
+    color: #bbf7d0;
+}
+
+.birthday-form {
+    margin-top: 16px;
+}
+
+.birthday-fields {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 10px;
+    margin: 12px 0;
+}
+
+.birthday-fields label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+}
+
+.birthday-fields select {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    font: inherit;
+}
+
+.birthday-confirm {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    margin: 16px 0;
+}
+
+.birthday-action {
+    width: 100%;
+    padding: 14px;
+    border: 0;
+    border-radius: 12px;
+    background: #15803d;
+    color: white;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.birthday-action:disabled {
+    opacity: .5;
+    cursor: default;
+}
+
+.birthday-date {
+    margin: 16px 0;
+    font-size: 14px;
+}
+
+.birthday-countdown {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px;
+    margin-bottom: 14px;
+    border-radius: 16px;
+    background: rgba(128,128,128,.08);
+}
+
+.birthday-countdown strong {
+    font-size: 38px;
+}
+
+.birthday-countdown span {
+    font-size: 13px;
+    opacity: .8;
+}
+
+.birthday-note {
+    margin: 12px 0;
+    font-size: 12px;
+    line-height: 1.5;
+    opacity: .7;
+}
+
+
+/* GASGO PERSONAL BIRTHDAY UI */
+
+.birthday-form > label:not(.birthday-confirm) {
+    display: block;
+    margin: 14px 0 6px;
+    font-size: 13px;
+}
+
+.birthday-form > input,
+.birthday-form > select {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    border-radius: 10px;
+    font: inherit;
+}
+
+.birthday-personal-greeting {
+    text-align: center;
+    padding: 22px 12px;
+    margin-top: 14px;
+    border-radius: 16px;
+    background: rgba(34,197,94,.10);
+}
+
+.birthday-personal-greeting h2 {
+    font-size: 24px;
+    margin-bottom: 10px;
+    overflow-wrap: anywhere;
+}
+
+.birthday-personal-greeting p {
+    font-size: 14px;
+    line-height: 1.6;
+    opacity: .85;
+}
