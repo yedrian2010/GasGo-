@@ -12995,3 +12995,661 @@ App.openStationReviews = function(
         list.appendChild(item);
     });
 };
+
+
+/* GASGO EMERGENCY MODE V1 */
+
+App.EMERGENCY_THRESHOLD = 15;
+
+App.updateEmergencyBanner = function() {
+    const banner = App.$("gasgoEmergencyBanner");
+    const vehicle = App.state.vehicle;
+
+    if (!banner) return;
+
+    const available = App.hasVehicle();
+    const level = Number(vehicle?.level);
+    const electric = vehicle?.powertrain === "Electric";
+
+    banner.hidden = !available
+        || !Number.isFinite(level)
+        || level > App.EMERGENCY_THRESHOLD;
+
+    if (banner.hidden) return;
+
+    App.$("emergencyBannerTitle").textContent =
+        electric ? "Low battery warning"
+                 : "Low fuel warning";
+
+    App.$("emergencyBannerLevel").textContent =
+        Math.round(level) + "% remaining";
+
+    const range = Number(App.getVehicleRange());
+
+    App.$("emergencyBannerRange").textContent =
+        Number.isFinite(range)
+            ? "Estimated range: "
+                + Math.max(0,Math.round(range)) + " mi"
+            : "Estimated range unavailable";
+};
+
+const emergencyOriginalHome = App.renderHomeVehicle;
+
+App.renderHomeVehicle = function(...args) {
+    try {
+        return emergencyOriginalHome.apply(this,args);
+    } finally {
+        App.updateEmergencyBanner();
+    }
+};
+
+const emergencyOriginalScreen = App.showScreen;
+
+App.showScreen = function(...args) {
+    const result = emergencyOriginalScreen.apply(
+        this,args
+    );
+
+    App.updateEmergencyBanner();
+
+    return result;
+};
+
+App.openEmergencyMode = function() {
+    App.$("gasgoEmergencyDialog")?.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "gasgoEmergencyDialog";
+    overlay.className = "garage-remove-overlay";
+
+    const panel = document.createElement("div");
+    panel.className =
+        "garage-remove-card emergency-mode-panel";
+
+    panel.innerHTML = `
+        <div class="emergency-mode-heading">
+            <span class="emergency-mode-label">
+                LOW RANGE ASSISTANCE
+            </span>
+            <h2>Emergency Mode</h2>
+        </div>
+
+        <div id="emergencyVehicleSummary"></div>
+
+        <div class="emergency-safety-notice">
+            If you are driving, pull over safely before
+            using your phone. Distances are straight-line
+            estimates, not driving distances.
+        </div>
+
+        <label>Station type</label>
+
+        <select id="emergencyEnergyType">
+            <option value="fuel">Gas stations</option>
+            <option value="ev">Charging stations</option>
+            <option value="all">All stations</option>
+        </select>
+
+        <button id="emergencyLocate"
+            class="primary full-button mt-10">
+            Use current location
+        </button>
+
+        <p id="emergencyLocationStatus"
+            class="muted mt-10"></p>
+
+        <div id="emergencyResults"></div>
+
+        <div class="emergency-safety-notice">
+            Station availability, opening hours and
+            charger compatibility are not verified.
+            If stranded, contact roadside assistance.
+            Call 911 for immediate danger.
+        </div>
+
+        <button id="emergencyClose"
+            class="secondary full-button mt-15">
+            Exit Emergency Mode
+        </button>
+    `;
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+
+    const vehicle = App.state.vehicle;
+    const available = App.hasVehicle();
+
+    const electric =
+        vehicle?.powertrain === "Electric";
+
+    const hybrid = /hybrid/i.test(
+        vehicle?.powertrain || ""
+    );
+
+    const energy = App.$("emergencyEnergyType");
+
+    energy.value = electric
+        ? "ev"
+        : hybrid ? "all" : "fuel";
+
+    const summary = App.$("emergencyVehicleSummary");
+
+    if (available) {
+        const level = Number(vehicle.level);
+        const range = Number(App.getVehicleRange());
+
+        const name = document.createElement("h3");
+
+        name.textContent = [
+            vehicle.year,
+            vehicle.make,
+            vehicle.model
+        ].filter(Boolean).join(" ");
+
+        const values = document.createElement("div");
+        values.className = "emergency-vehicle-values";
+
+        [
+            [
+                electric ? "Battery" : "Fuel",
+                Number.isFinite(level)
+                    ? Math.round(level) + "%"
+                    : "N/A"
+            ],
+            [
+                "Estimated range",
+                Number.isFinite(range)
+                    ? Math.max(0,Math.round(range)) + " mi"
+                    : "N/A"
+            ]
+        ].forEach(([label,value]) => {
+            const cell = document.createElement("div");
+            const span = document.createElement("span");
+            const strong = document.createElement("strong");
+
+            span.textContent = label;
+            strong.textContent = value;
+
+            cell.append(span,strong);
+            values.appendChild(cell);
+        });
+
+        summary.append(name,values);
+
+    } else {
+        summary.innerHTML = `
+            <p class="muted mt-10">
+                No active vehicle. You can still find
+                nearby stations, but range comparison
+                is unavailable.
+            </p>
+        `;
+    }
+
+    let location = null;
+
+    const status = App.$("emergencyLocationStatus");
+    const locate = App.$("emergencyLocate");
+
+    function render() {
+        if (!overlay.isConnected) return;
+
+        const results = App.$("emergencyResults");
+
+        results.replaceChildren();
+
+        if (!location) {
+            results.innerHTML = `
+                <div class="history-empty">
+                    Use your current location to find
+                    nearby stations.
+                </div>
+            `;
+            return;
+        }
+
+        if (!App.state.stationsLoaded) {
+            results.innerHTML = `
+                <div class="history-empty">
+                    Station data is still loading.
+                    Try again in a moment.
+                </div>
+            `;
+            return;
+        }
+
+        const range = available
+            ? Number(App.getVehicleRange())
+            : NaN;
+
+        const stations = App.state.stations
+            .filter(station =>
+                !station.demo
+                && Number.isFinite(station.lat)
+                && Number.isFinite(station.lon)
+                && (
+                    energy.value === "all"
+                    || station.type === energy.value
+                )
+            )
+            .map(station => ({
+                station,
+                distance: GasGoData.distanceMiles(
+                    location.lat,
+                    location.lon,
+                    station.lat,
+                    station.lon
+                )
+            }))
+            .filter(item =>
+                Number.isFinite(item.distance)
+            )
+            .sort((a,b) => a.distance - b.distance);
+
+        if (!stations.length) {
+            results.innerHTML = `
+                <div class="emergency-range-warning">
+                    No matching stations found in the
+                    available catalog.
+                </div>
+            `;
+            return;
+        }
+
+        if (Number.isFinite(range)
+            && stations[0].distance > range) {
+            const warning = document.createElement("div");
+
+            warning.className =
+                "emergency-range-warning";
+
+            warning.textContent =
+                "No matching station appears within your "
+                + "estimated range, even in a straight line. "
+                + "Do not rely on this estimate to continue "
+                + "driving. Contact roadside assistance.";
+
+            results.appendChild(warning);
+        }
+
+        const heading = document.createElement("h3");
+
+        heading.textContent = "Nearest stations";
+        heading.className = "mt-15";
+
+        results.appendChild(heading);
+
+        stations.slice(0,5).forEach((item,index) => {
+            const station = item.station;
+
+            const card = document.createElement("article");
+            card.className = "emergency-station-card";
+
+            const label = document.createElement("span");
+
+            label.className = "emergency-station-rank";
+            label.textContent =
+                index === 0 ? "NEAREST" : "#" + (index+1);
+
+            const title = document.createElement("h3");
+            title.textContent = station.name;
+
+            const type = document.createElement("p");
+
+            type.className = "muted";
+
+            type.textContent =
+                station.type === "ev"
+                    ? "Charging station"
+                    : "Gas station";
+
+            const distance = document.createElement("strong");
+
+            distance.className = "emergency-distance";
+
+            distance.textContent =
+                item.distance.toFixed(2) + " mi";
+
+            const detail = document.createElement("p");
+
+            detail.className = "muted";
+            detail.textContent = "Straight-line distance";
+
+            card.append(label,title,type,distance,detail);
+
+            const reach = document.createElement("div");
+
+            reach.className = "emergency-reach-status";
+
+            if (!Number.isFinite(range)) {
+                reach.textContent =
+                    "Range comparison unavailable";
+
+            } else if (item.distance > range) {
+                reach.textContent =
+                    "Beyond estimated range";
+
+                reach.classList.add("emergency-beyond");
+
+            } else {
+                reach.textContent =
+                    "Within straight-line estimate. "
+                    + "Driving range not confirmed.";
+
+                reach.classList.add("emergency-caution");
+            }
+
+            card.appendChild(reach);
+
+            if (station.type === "fuel") {
+                const fuel = ["regular","premium","diesel"]
+                    .includes(App.state.selectedFuel)
+                    ? App.state.selectedFuel
+                    : "regular";
+
+                const price = GasGoData.getPriceForFuel(
+                    station,fuel
+                );
+
+                if (Number.isFinite(price) && price > 0) {
+                    const priceLabel =
+                        document.createElement("p");
+
+                    priceLabel.className =
+                        "emergency-price-label";
+
+                    priceLabel.textContent =
+                        fuel[0].toUpperCase()
+                        + fuel.slice(1)
+                        + ": "
+                        + App.formatAlertPrice(price)
+                        + "/L (estimated)";
+
+                    card.appendChild(priceLabel);
+                }
+            }
+
+            const directions = document.createElement("button");
+
+            directions.className =
+                "primary full-button mt-10";
+
+            directions.textContent = "Get directions";
+
+            directions.onclick = () => {
+                window.open(
+                    GasGoData.getGoogleMapsURL(station),
+                    "_blank",
+                    "noopener,noreferrer"
+                );
+            };
+
+            card.appendChild(directions);
+            results.appendChild(card);
+        });
+    }
+
+    energy.onchange = render;
+
+    locate.onclick = () => {
+        if (!navigator.geolocation) {
+            status.textContent =
+                "Location is not supported on this device.";
+            return;
+        }
+
+        locate.disabled = true;
+
+        status.textContent =
+            "Finding your current location...";
+
+        navigator.geolocation.getCurrentPosition(
+            position => {
+                if (!overlay.isConnected) return;
+
+                location = {
+                    lat: position.coords.latitude,
+                    lon: position.coords.longitude
+                };
+
+                locate.disabled = false;
+
+                status.textContent =
+                    "Location acquired. Accuracy: approximately "
+                    + Math.round(position.coords.accuracy)
+                    + " meters.";
+
+                render();
+            },
+            error => {
+                if (!overlay.isConnected) return;
+
+                locate.disabled = false;
+
+                status.textContent =
+                    error.code === 1
+                        ? "Location permission denied. Enable "
+                            + "location access and try again."
+                        : "Unable to get your location. Try again.";
+            },
+            {
+                enableHighAccuracy: true,
+                timeout: 15000,
+                maximumAge: 0
+            }
+        );
+    };
+
+    App.$("emergencyClose").onclick =
+        () => overlay.remove();
+
+    render();
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+    App.updateEmergencyBanner();
+});
+
+
+/* GASGO EMERGENCY ACCESS FIX */
+
+App.ensureEmergencyAccess = function() {
+    const stations = App.$("screen-stations");
+    const home = App.$("screen-home");
+
+    if (stations) {
+        let button = App.$("gasgoEmergencyManual");
+
+        if (!button) {
+            button = document.createElement("button");
+            button.id = "gasgoEmergencyManual";
+        }
+
+        button.className = "gasgo-emergency-access";
+        button.textContent = "Emergency Mode";
+        button.hidden = false;
+        button.disabled = false;
+        button.onclick = () => App.openEmergencyMode();
+
+        const header = stations.querySelector("header");
+
+        if (header) {
+            header.after(button);
+        } else {
+            stations.prepend(button);
+        }
+    }
+
+    if (home) {
+        let banner = App.$("gasgoEmergencyBanner");
+
+        if (!banner) {
+            banner = document.createElement("div");
+            banner.id = "gasgoEmergencyBanner";
+            banner.className = "gasgo-emergency-banner";
+
+            banner.innerHTML = `
+                <h3 id="emergencyBannerTitle"></h3>
+                <strong id="emergencyBannerLevel"></strong>
+                <p id="emergencyBannerRange"></p>
+                <button id="emergencyHomeAccess"
+                    class="gasgo-emergency-access">
+                    Find nearby stations
+                </button>
+            `;
+        }
+
+        const header = home.querySelector("header");
+
+        if (header) {
+            header.after(banner);
+        } else {
+            home.prepend(banner);
+        }
+
+        const button = banner.querySelector("button");
+
+        if (button) {
+            button.onclick = () => App.openEmergencyMode();
+        }
+
+        App.updateEmergencyBanner();
+    }
+};
+
+const emergencyAccessOriginalScreen = App.showScreen;
+
+App.showScreen = function(...args) {
+    const result = emergencyAccessOriginalScreen.apply(
+        this,args
+    );
+
+    App.ensureEmergencyAccess();
+
+    return result;
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+    App.ensureEmergencyAccess();
+});
+
+
+/* GASGO EMERGENCY HOME FIX */
+
+App.updateEmergencyBanner = function() {
+    const home = document.getElementById("screen-home");
+
+    if (!home) return;
+
+    let banner = document.getElementById(
+        "gasgoEmergencyBanner"
+    );
+
+    if (!banner) {
+        banner = document.createElement("article");
+        banner.id = "gasgoEmergencyBanner";
+    }
+
+    banner.className =
+        "card gasgo-emergency-banner";
+
+    const vehicle = App.state.vehicle;
+    const level = parseFloat(vehicle?.level);
+
+    const show = App.hasVehicle()
+        && Number.isFinite(level)
+        && level <= 15;
+
+    if (!show) {
+        banner.hidden = true;
+
+        banner.style.setProperty(
+            "display", "none", "important"
+        );
+
+        return;
+    }
+
+    const hero = home.querySelector(".hero");
+
+    if (hero) {
+        hero.before(banner);
+    } else {
+        home.prepend(banner);
+    }
+
+    banner.hidden = false;
+
+    banner.style.setProperty(
+        "display", "block", "important"
+    );
+
+    banner.style.setProperty(
+        "visibility", "visible", "important"
+    );
+
+    banner.style.setProperty(
+        "opacity", "1", "important"
+    );
+
+    const electric =
+        vehicle.powertrain === "Electric";
+
+    const range = Number(App.getVehicleRange());
+
+    banner.innerHTML = `
+        <h3 id="emergencyBannerTitle">
+            ${electric
+                ? "Low battery warning"
+                : "Low fuel warning"}
+        </h3>
+
+        <strong id="emergencyBannerLevel">
+            ${Math.round(level)}% remaining
+        </strong>
+
+        <p id="emergencyBannerRange"
+            class="muted mt-10">
+            Estimated range:
+            ${Number.isFinite(range)
+                ? Math.max(0,Math.round(range)) + " mi"
+                : "Unavailable"}
+        </p>
+
+        <button
+            class="gasgo-emergency-access"
+            onclick="GasGoApp.openEmergencyMode()">
+            Find nearby stations
+        </button>
+    `;
+};
+
+const emergencyHomeOriginalRefresh =
+    App.refreshVehicleUI;
+
+App.refreshVehicleUI = function(...args) {
+    try {
+        return emergencyHomeOriginalRefresh.apply(
+            this,args
+        );
+    } finally {
+        App.updateEmergencyBanner();
+    }
+};
+
+const emergencyHomeOriginalRender =
+    App.renderHomeVehicle;
+
+App.renderHomeVehicle = function(...args) {
+    try {
+        return emergencyHomeOriginalRender.apply(
+            this,args
+        );
+    } finally {
+        App.updateEmergencyBanner();
+    }
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+    App.updateEmergencyBanner();
+});

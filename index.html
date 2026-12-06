@@ -142,7 +142,7 @@
   </style>
 
 <link rel="stylesheet" href="splash.css">
-    <link rel="stylesheet" href="theme.css?v=139272c4cedd">
+    <link rel="stylesheet" href="theme.css?v=464ef1059d7f">
     <script src="theme.js"></script>
 </head>
 
@@ -541,6 +541,27 @@
       id="screen-home"
       class="screen active"
     >
+        <div id="gasgoEmergencyBanner"
+            class="gasgo-emergency-banner" hidden>
+
+            <h3 id="emergencyBannerTitle">
+                Low fuel warning
+            </h3>
+
+            <strong id="emergencyBannerLevel"></strong>
+
+            <p id="emergencyBannerRange"
+                class="muted mt-10"></p>
+
+            <button
+                class="garage-danger full-button mt-10"
+                onclick="GasGoApp.openEmergencyMode()"
+            >
+                Find nearby stations
+            </button>
+        </div>
+
+
 
       <header class="top">
 
@@ -1200,6 +1221,15 @@
             disabled
         >
             Station Reviews
+        </button>
+
+
+        <button
+            id="gasgoEmergencyManual"
+            class="garage-danger full-button mt-10"
+            onclick="GasGoApp.openEmergencyMode()"
+        >
+            Emergency Mode
         </button>
 
 <article
@@ -2665,7 +2695,7 @@
     3. MAIN GASGO APPLICATION
   -->
 
-  <script src="app.js?v=33a9b58bad17"></script>
+  <script src="app.js?v=b4135e5b5ee9"></script>
 
 
   <!--

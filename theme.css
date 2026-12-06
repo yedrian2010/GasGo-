@@ -1066,3 +1066,188 @@ html[data-theme="light"] .garage-remove-card {
     border-radius: 12px;
     margin-top: 12px;
 }
+
+
+/* GASGO EMERGENCY MODE UI */
+
+#gasgoEmergencyBanner[hidden] {
+    display: none !important;
+}
+
+.gasgo-emergency-banner {
+    padding: 16px;
+    margin: 12px 0;
+    border: 1px solid rgba(239,68,68,.5);
+    border-radius: 16px;
+    background: rgba(239,68,68,.09);
+}
+
+.gasgo-emergency-banner h3 {
+    color: #ef4444;
+    margin: 0 0 8px;
+}
+
+.emergency-mode-panel {
+    max-width: 520px;
+    max-height: 85dvh;
+    overflow-y: auto;
+}
+
+.emergency-mode-heading {
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(239,68,68,.3);
+}
+
+.emergency-mode-label {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    color: #ef4444;
+    font-weight: 700;
+}
+
+.emergency-mode-heading h2 {
+    margin-top: 6px;
+}
+
+.emergency-mode-panel label {
+    display: block;
+    margin: 14px 0 6px;
+    font-size: 13px;
+}
+
+.emergency-mode-panel select {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    font: inherit;
+}
+
+.emergency-vehicle-values {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.emergency-vehicle-values div {
+    padding: 14px;
+    border-radius: 12px;
+    background: rgba(128,128,128,.10);
+}
+
+.emergency-vehicle-values span {
+    display: block;
+    font-size: 12px;
+    opacity: .7;
+}
+
+.emergency-vehicle-values strong {
+    display: block;
+    font-size: 26px;
+    margin-top: 6px;
+}
+
+.emergency-safety-notice {
+    padding: 12px;
+    margin-top: 12px;
+    border-radius: 10px;
+    background: rgba(234,179,8,.10);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.emergency-range-warning {
+    margin-top: 12px;
+    padding: 14px;
+    background: rgba(239,68,68,.12);
+    border: 1px solid rgba(239,68,68,.4);
+    border-radius: 12px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.emergency-station-card {
+    margin-top: 12px;
+    padding: 16px;
+    border-radius: 15px;
+    border: 1px solid rgba(128,128,128,.3);
+}
+
+.emergency-station-rank {
+    color: #16a34a;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1px;
+}
+
+.emergency-distance {
+    display: block;
+    font-size: 32px;
+    margin-top: 12px;
+}
+
+.emergency-reach-status {
+    padding: 9px;
+    margin-top: 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    background: rgba(128,128,128,.10);
+}
+
+.emergency-beyond {
+    background: rgba(239,68,68,.12);
+    color: #ef4444;
+}
+
+.emergency-caution {
+    background: rgba(234,179,8,.12);
+}
+
+.emergency-price-label {
+    font-size: 13px;
+    margin-top: 10px;
+}
+
+
+/* GASGO EMERGENCY ACCESS CSS */
+
+.gasgo-emergency-access {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    width: 100%;
+    min-height: 46px;
+    margin: 12px 0;
+    padding: 12px;
+    background: #b91c1c !important;
+    color: #ffffff !important;
+    border: none;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+
+/* GASGO EMERGENCY HOME CSS */
+
+#gasgoEmergencyBanner:not([hidden]) {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    margin: 14px 0;
+    padding: 16px;
+    border: 1px solid #ef4444;
+    border-radius: 16px;
+    background: rgba(239,68,68,.10);
+}
+
+#gasgoEmergencyBanner[hidden] {
+    display: none !important;
+}
+
+#gasgoEmergencyBanner h3 {
+    color: #ef4444;
+    font-size: 18px;
+    font-weight: 700;
+}
