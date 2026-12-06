@@ -877,3 +877,80 @@ html[data-theme="light"] .garage-remove-card {
     font-size: 12px;
     margin-top: 10px;
 }
+
+
+/* GASGO COMMUNITY REPORTS UI */
+
+.community-report-panel {
+    max-width: 520px;
+    max-height: 85dvh;
+    overflow-y: auto;
+}
+
+.community-report-panel h3 {
+    margin-top: 8px;
+}
+
+.community-report-panel label {
+    display: block;
+    font-size: 13px;
+    margin: 16px 0 6px;
+}
+
+.community-report-panel input,
+.community-report-panel select,
+.community-report-panel textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    border-radius: 10px;
+    font: inherit;
+}
+
+.community-report-panel [hidden] {
+    display: none !important;
+}
+
+.community-notice {
+    padding: 12px;
+    margin-top: 12px;
+    border-radius: 10px;
+    background: rgba(234,179,8,.10);
+    border: 1px solid rgba(234,179,8,.25);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.community-report-item {
+    padding: 14px;
+    margin-top: 12px;
+    border: 1px solid rgba(128,128,128,.3);
+    border-radius: 15px;
+}
+
+.community-unverified {
+    display: inline-block;
+    background: rgba(234,179,8,.15);
+    color: #b88708;
+    padding: 5px 9px;
+    border-radius: 7px;
+    font-size: 11px;
+    margin-top: 8px;
+}
+
+.community-report-notes {
+    font-size: 13px;
+    margin-top: 10px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.community-report-photo,
+#reportPhotoPreview img {
+    width: 100%;
+    max-height: 280px;
+    object-fit: contain;
+    background: rgba(128,128,128,.08);
+    border-radius: 12px;
+    margin-top: 12px;
+}

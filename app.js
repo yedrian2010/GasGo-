@@ -11844,3 +11844,541 @@ App.openPriceAlerts = function() {
         list.appendChild(item);
     });
 };
+
+
+/* GASGO COMMUNITY REPORTS V1 */
+
+App.STORAGE.communityReports = "gasgoCommunityReportsV1";
+App.state.communityReports = [];
+
+const reportsOriginalLocal = App.loadLocalData;
+
+App.loadLocalData = function(...args) {
+    reportsOriginalLocal.apply(this, args);
+
+    const saved = App.loadStorage(
+        App.STORAGE.communityReports, []
+    );
+
+    App.state.communityReports =
+        Array.isArray(saved) ? saved : [];
+};
+
+App.saveCommunityReports = function() {
+    return App.saveStorage(
+        App.STORAGE.communityReports,
+        App.state.communityReports
+    );
+};
+
+App.getStationReports = function(id) {
+    return App.state.communityReports
+        .filter(report =>
+            String(report.stationId) === String(id)
+        )
+        .sort((a,b) =>
+            b.createdAt.localeCompare(a.createdAt)
+        );
+};
+
+App.updateCommunityButtons = function() {
+    const station = App.state.selectedStation;
+    const create = App.$("gasgoCreateReport");
+    const view = App.$("gasgoViewReports");
+
+    const available = Boolean(
+        station && !station.demo
+    );
+
+    if (create) create.disabled = !available;
+
+    if (view) {
+        view.disabled = !available;
+
+        const count = available
+            ? App.getStationReports(station.id).length
+            : 0;
+
+        view.textContent =
+            "Community Reports (" + count + ")";
+    }
+};
+
+const reportsOriginalSheet = App.renderStationSheet;
+
+App.renderStationSheet = function(...args) {
+    try {
+        return reportsOriginalSheet.apply(this, args);
+    } finally {
+        App.updateCommunityButtons();
+    }
+};
+
+App.openCommunityReport = function(
+    station = App.state.selectedStation
+) {
+    if (!station || station.demo) return;
+
+    App.$("gasgoReportForm")?.remove();
+
+    let photo = "";
+    let loading = false;
+
+    const overlay = document.createElement("div");
+    overlay.id = "gasgoReportForm";
+    overlay.className = "garage-remove-overlay";
+    overlay.style.zIndex = "1000000";
+
+    const panel = document.createElement("div");
+    panel.className =
+        "garage-remove-card community-report-panel";
+
+    panel.innerHTML = `
+        <h2>Report Station</h2>
+        <h3 id="reportStationName"></h3>
+
+        <label>Report type</label>
+
+        <select id="reportType">
+            ${station.type === "fuel" ? `
+                <option value="price">Fuel prices</option>
+                <option value="no-fuel">Out of fuel</option>
+            ` : `
+                <option value="charger">Charger unavailable</option>
+            `}
+            <option value="closed">Station closed</option>
+            <option value="open">Station open</option>
+            <option value="other">Other issue</option>
+        </select>
+
+        <div id="reportPriceFields">
+            <label>Regular (USD/L)</label>
+            <input id="reportRegular" type="number"
+                min="0.01" max="10" step="0.01"
+                inputmode="decimal" placeholder="0.89">
+
+            <label>Premium (USD/L)</label>
+            <input id="reportPremium" type="number"
+                min="0.01" max="10" step="0.01"
+                inputmode="decimal" placeholder="1.05">
+
+            <label>Diesel (USD/L)</label>
+            <input id="reportDiesel" type="number"
+                min="0.01" max="10" step="0.01"
+                inputmode="decimal" placeholder="0.97">
+
+            <p class="muted mt-10">
+                Enter only the prices you observed.
+            </p>
+        </div>
+
+        <label>Photo evidence (optional)</label>
+
+        <input id="reportPhoto" type="file"
+            accept="image/*">
+
+        <div id="reportPhotoPreview"></div>
+
+        <button id="reportRemovePhoto"
+            class="secondary full-button mt-10"
+            hidden>
+            Remove photo
+        </button>
+
+        <label>Additional details</label>
+
+        <textarea id="reportNotes"
+            maxlength="300"
+            rows="3"
+            placeholder="Describe what you observed."></textarea>
+
+        <div class="community-notice">
+            Reports are saved on this device.
+            They are not publicly shared or verified.
+            Avoid including people, license plates
+            or personal information in photos.
+        </div>
+
+        <button id="reportSubmit"
+            class="primary full-button mt-15">
+            Submit report
+        </button>
+
+        <button id="reportCancel"
+            class="secondary full-button mt-10">
+            Cancel
+        </button>
+    `;
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+
+    App.$("reportStationName").textContent =
+        station.name;
+
+    const type = App.$("reportType");
+    const preview = App.$("reportPhotoPreview");
+    const photoInput = App.$("reportPhoto");
+    const removePhoto = App.$("reportRemovePhoto");
+    const submit = App.$("reportSubmit");
+
+    function updateType() {
+        App.$("reportPriceFields").hidden =
+            type.value !== "price";
+    }
+
+    type.onchange = updateType;
+    updateType();
+
+    photoInput.onchange = async () => {
+        const file = photoInput.files?.[0];
+
+        if (!file) return;
+
+        if (!file.type.startsWith("image/")) {
+            App.toast("Select a valid image.", "error");
+            return;
+        }
+
+        if (file.size > 20 * 1024 * 1024) {
+            App.toast("Image is too large.", "error");
+            return;
+        }
+
+        loading = true;
+        submit.disabled = true;
+        removePhoto.disabled = true;
+
+        try {
+            const result = await App.resizeGaragePhoto(file);
+
+            if (!overlay.isConnected) return;
+
+            photo = result;
+
+            preview.replaceChildren();
+
+            const img = document.createElement("img");
+            img.src = photo;
+            img.alt = "Report photo preview";
+
+            preview.appendChild(img);
+            removePhoto.hidden = false;
+
+        } catch (error) {
+            App.toast(
+                "Unable to process this image.",
+                "error"
+            );
+        } finally {
+            loading = false;
+            submit.disabled = false;
+            removePhoto.disabled = false;
+        }
+    };
+
+    removePhoto.onclick = () => {
+        photo = "";
+        photoInput.value = "";
+        preview.replaceChildren();
+        removePhoto.hidden = true;
+    };
+
+    App.$("reportCancel").onclick =
+        () => overlay.remove();
+
+    submit.onclick = () => {
+        if (loading) return;
+
+        const prices = {};
+        const notes = App.$("reportNotes").value.trim();
+
+        if (type.value === "price") {
+            for (const fuel of [
+                "regular", "premium", "diesel"
+            ]) {
+                const field = App.$(
+                    "report" + fuel[0].toUpperCase()
+                    + fuel.slice(1)
+                );
+
+                const raw = field.value.trim();
+
+                if (!raw) continue;
+
+                const value = Number(raw);
+
+                if (!Number.isFinite(value)
+                    || value < 0.01
+                    || value > 10
+                    || Math.abs(value * 100
+                        - Math.round(value * 100)) > 1e-6) {
+                    App.toast(
+                        "Enter valid prices with two decimals.",
+                        "error"
+                    );
+                    return;
+                }
+
+                prices[fuel] =
+                    Math.round(value * 100) / 100;
+            }
+
+            if (!Object.keys(prices).length) {
+                App.toast(
+                    "Enter at least one fuel price.",
+                    "error"
+                );
+                return;
+            }
+        }
+
+        if (type.value === "other" && !notes) {
+            App.toast("Describe the issue.", "error");
+            return;
+        }
+
+        const previous = [...App.state.communityReports];
+
+        const report = {
+            id: App.createVehicleId(),
+            stationId: station.id,
+            stationName: station.name,
+            type: type.value,
+            prices,
+            notes,
+            photo,
+            createdAt: new Date().toISOString(),
+            verification: "unverified",
+            source: "local-user"
+        };
+
+        App.state.communityReports = [
+            report, ...previous
+        ];
+
+        if (!App.saveCommunityReports()) {
+            App.state.communityReports = previous;
+
+            App.toast(
+                "Unable to save report. Storage may be full.",
+                "error"
+            );
+
+            return;
+        }
+
+        overlay.remove();
+        App.updateCommunityButtons();
+        App.openCommunityReports(station);
+
+        App.toast("Report saved on this device.", "success");
+    };
+};
+
+App.openCommunityReports = function(
+    station = App.state.selectedStation
+) {
+    if (!station || station.demo) return;
+
+    App.$("gasgoReportsDialog")?.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "gasgoReportsDialog";
+    overlay.className = "garage-remove-overlay";
+
+    const panel = document.createElement("div");
+    panel.className =
+        "garage-remove-card community-report-panel";
+
+    panel.innerHTML = `
+        <h2>Community Reports</h2>
+        <h3 id="reportsStationName"></h3>
+
+        <div class="community-notice">
+            Local reports only. Prices and station
+            conditions have not been verified.
+        </div>
+
+        <button id="reportsAdd"
+            class="primary full-button mt-10">
+            + New report
+        </button>
+
+        <div id="gasgoReportsList"></div>
+
+        <button id="reportsClose"
+            class="secondary full-button mt-15">
+            Close
+        </button>
+    `;
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+
+    App.$("reportsStationName").textContent =
+        station.name;
+
+    App.$("reportsAdd").onclick =
+        () => App.openCommunityReport(station);
+
+    App.$("reportsClose").onclick =
+        () => overlay.remove();
+
+    const reports = App.getStationReports(station.id);
+    const list = App.$("gasgoReportsList");
+
+    if (!reports.length) {
+        list.innerHTML = `
+            <div class="history-empty">
+                No reports for this station yet.
+            </div>
+        `;
+        return;
+    }
+
+    const labels = {
+        price: "Fuel price report",
+        "no-fuel": "Out of fuel",
+        closed: "Station closed",
+        open: "Station open",
+        charger: "Charger unavailable",
+        other: "Other issue"
+    };
+
+    reports.forEach(report => {
+        const item = document.createElement("article");
+        item.className = "community-report-item";
+
+        const title = document.createElement("h3");
+        title.textContent =
+            labels[report.type] || "Station report";
+
+        const status = document.createElement("span");
+        status.className = "community-unverified";
+        status.textContent = "Unverified";
+
+        const date = document.createElement("p");
+        date.className = "muted mt-10";
+
+        date.textContent = new Date(
+            report.createdAt
+        ).toLocaleString("en-US", {
+            timeZone: "America/Puerto_Rico",
+            dateStyle: "medium",
+            timeStyle: "short"
+        }) + " AST";
+
+        item.append(title,status,date);
+
+        if (report.type === "price") {
+            const prices = document.createElement("div");
+            prices.className = "favorite-price-grid";
+
+            ["regular","premium","diesel"].forEach(fuel => {
+                const cell = document.createElement("div");
+                const label = document.createElement("span");
+                const value = document.createElement("strong");
+
+                label.textContent = fuel;
+
+                value.textContent =
+                    Number.isFinite(report.prices?.[fuel])
+                        ? App.formatAlertPrice(
+                            report.prices[fuel]
+                        ) + "/L"
+                        : "Not reported";
+
+                cell.append(label,value);
+                prices.appendChild(cell);
+            });
+
+            item.appendChild(prices);
+
+            const notice = document.createElement("p");
+            notice.className = "muted";
+            notice.textContent =
+                "User-reported prices. Not verified.";
+
+            item.appendChild(notice);
+        }
+
+        if (report.notes) {
+            const notes = document.createElement("p");
+            notes.className = "community-report-notes";
+            notes.textContent = report.notes;
+            item.appendChild(notes);
+        }
+
+        if (report.photo &&
+            report.photo.startsWith("data:image/jpeg;")) {
+            const img = document.createElement("img");
+            img.className = "community-report-photo";
+            img.src = report.photo;
+            img.alt = "Attached report evidence";
+            img.loading = "lazy";
+
+            item.appendChild(img);
+        }
+
+        const remove = document.createElement("button");
+        remove.className =
+            "secondary full-button favorite-remove mt-10";
+
+        remove.textContent = "Delete report";
+
+        remove.onclick = () => {
+            if (App.$("gasgoDeleteReport")) return;
+
+            const confirm = document.createElement("div");
+            confirm.id = "gasgoDeleteReport";
+            confirm.className = "garage-remove-overlay";
+            confirm.style.zIndex = "1000000";
+
+            confirm.innerHTML = `
+                <div class="garage-remove-card">
+                    <h2>Delete report?</h2>
+                    <p class="muted mt-10">
+                        This report will be permanently
+                        removed from this device.
+                    </p>
+                    <button id="confirmDeleteReport"
+                        class="garage-danger full-button mt-15">
+                        Delete
+                    </button>
+                    <button id="cancelDeleteReport"
+                        class="secondary full-button mt-10">
+                        Cancel
+                    </button>
+                </div>
+            `;
+
+            document.body.appendChild(confirm);
+
+            App.$("cancelDeleteReport").onclick =
+                () => confirm.remove();
+
+            App.$("confirmDeleteReport").onclick = () => {
+                const previous = [
+                    ...App.state.communityReports
+                ];
+
+                App.state.communityReports =
+                    previous.filter(r => r.id !== report.id);
+
+                if (!App.saveCommunityReports()) {
+                    App.state.communityReports = previous;
+                    App.toast("Unable to delete report.", "error");
+                    return;
+                }
+
+                confirm.remove();
+                App.updateCommunityButtons();
+                App.openCommunityReports(station);
+            };
+        };
+
+        item.appendChild(remove);
+        list.appendChild(item);
+    });
+};
