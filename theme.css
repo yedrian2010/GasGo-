@@ -340,3 +340,57 @@ html[data-theme="light"] #gasgo-empty-garage {
 .gasgo-no-vehicle #gasgo-garage-list {
     display: none !important;
 }
+
+
+/* GARAGE MANAGEMENT UI */
+
+.garage-vehicle-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 10px;
+}
+
+.garage-vehicle-actions button {
+    flex: 1;
+    padding: 10px;
+    border-radius: 10px;
+}
+
+.garage-remove-button {
+    background: transparent;
+    color: #e05252;
+    border: 1px solid rgba(224,82,82,.4);
+}
+
+.garage-remove-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 999999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: rgba(0,0,0,.7);
+}
+
+.garage-remove-card {
+    width: 100%;
+    max-width: 380px;
+    padding: 24px;
+    border-radius: 22px;
+    background: #151b17;
+    color: white;
+}
+
+.garage-danger {
+    background: #d93636;
+    color: white;
+    border: 0;
+    border-radius: 12px;
+    padding: 14px;
+}
+
+html[data-theme="light"] .garage-remove-card {
+    background: white;
+    color: #142019;
+}

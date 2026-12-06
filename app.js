@@ -9100,3 +9100,133 @@ App.renderVehicle = function (...args) {
     App.renderGarageList();
     return result;
 };
+
+
+/* GASGO GARAGE MANAGEMENT V1 */
+
+App.editGarageVehicle = function (id) {
+    if (App.state.garage.activeVehicleId !== id) {
+        App.selectGarageVehicle(id);
+    }
+
+    App.openVehicleModal();
+};
+
+App.removeGarageVehicle = function (id) {
+    const garage = App.state.garage;
+
+    const vehicle = garage.vehicles.find(
+        v => v.id === id
+    );
+
+    if (!vehicle) return;
+
+    if (App.$("garageRemoveDialog")) return;
+
+    const dialog = document.createElement("div");
+    dialog.id = "garageRemoveDialog";
+    dialog.className = "garage-remove-overlay";
+
+    const card = document.createElement("div");
+    card.className = "garage-remove-card";
+
+    const title = document.createElement("h2");
+    title.textContent = "Remove vehicle?";
+
+    const description = document.createElement("p");
+    description.className = "muted mt-10";
+
+    description.textContent =
+        "Remove your " +
+        [vehicle.year, vehicle.make, vehicle.model]
+            .join(" ") +
+        " from My Garage? Your vehicle space will remain available.";
+
+    const remove = document.createElement("button");
+    remove.className = "garage-danger full-button mt-15";
+    remove.textContent = "Remove vehicle";
+
+    const cancel = document.createElement("button");
+    cancel.className = "secondary full-button mt-10";
+    cancel.textContent = "Cancel";
+
+    cancel.onclick = () => dialog.remove();
+
+    remove.onclick = () => {
+        App.syncActiveVehicle();
+
+        const wasActive =
+            garage.activeVehicleId === id;
+
+        garage.vehicles = garage.vehicles.filter(
+            v => v.id !== id
+        );
+
+        if (wasActive) {
+            const next = garage.vehicles[0];
+
+            garage.activeVehicleId =
+                next ? next.id : null;
+
+            App.state.vehicle = next
+                ? {...App.DEFAULT_VEHICLE, ...next}
+                : {...App.DEFAULT_VEHICLE};
+
+            App.saveStorage(
+                App.STORAGE.vehicle,
+                App.state.vehicle
+            );
+        }
+
+        App.saveGarage();
+
+        dialog.remove();
+
+        App.refreshVehicleUI();
+        App.syncEnergyFilterToVehicle();
+        App.applyStationFilters();
+        App.renderGarageList();
+
+        App.toast("Vehicle removed.", "success");
+    };
+
+    card.append(title, description, remove, cancel);
+    dialog.appendChild(card);
+    document.body.appendChild(dialog);
+};
+
+const garageManagementRender = App.renderGarageList;
+
+App.renderGarageList = function (...args) {
+    garageManagementRender.apply(this, args);
+
+    const panel = App.$("gasgo-garage-list");
+    if (!panel) return;
+
+    const items = panel.querySelectorAll(
+        ".garage-vehicle-item"
+    );
+
+    App.state.garage.vehicles.forEach((vehicle, index) => {
+        const item = items[index];
+        if (!item) return;
+
+        const actions = document.createElement("div");
+        actions.className = "garage-vehicle-actions";
+
+        const edit = document.createElement("button");
+        edit.className = "secondary";
+        edit.textContent = "Edit";
+        edit.onclick = () =>
+            App.editGarageVehicle(vehicle.id);
+
+        const remove = document.createElement("button");
+        remove.className = "garage-remove-button";
+        remove.textContent = "Remove";
+        remove.onclick = () =>
+            App.removeGarageVehicle(vehicle.id);
+
+        actions.append(edit, remove);
+        item.appendChild(actions);
+    });
+};
