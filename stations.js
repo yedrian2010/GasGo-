@@ -62,10 +62,10 @@ GasGoData.PR_BBOX = {
 
 GasGoData.CACHE = {
 
-  key: "gasgoEnergyStopsV53",
+  key: "gasgoEnergyStopsV54",
 
   timestampKey:
-    "gasgoEnergyStopsV53Timestamp",
+    "gasgoEnergyStopsV54Timestamp",
 
   /*
     Cached locations can be used immediately for 24 hours.
@@ -676,6 +676,18 @@ GasGoData.detectBrand = function (
 
   }
 
+
+
+  /* GASGO VP RACING V1 */
+
+  if (
+    combined.includes("vp racing") ||
+    combined.includes("v.p. racing") ||
+    combined.includes("vpracing") ||
+    combined.includes("vp fuels")
+  ) {
+    return "VP Racing Fuels";
+  }
 
   if (
     combined.includes("mobil") ||
@@ -3606,3 +3618,139 @@ function () {
 console.log(
   "GasGo stations.js v5.3 loaded ⚡⛽"
 );
+
+
+/* GASGO STATION DATABASE V1 */
+
+GasGoData.validateCatalog = function(stations) {
+    if (!Array.isArray(stations)) return [];
+
+    return stations.filter(s =>
+        s &&
+        s.demo === false &&
+        s.source === "OpenStreetMap" &&
+        Number.isFinite(s.lat) &&
+        Number.isFinite(s.lon) &&
+        ["fuel", "ev"].includes(s.type)
+    );
+};
+
+GasGoData.getFallbackStations = function() {
+    return [];
+};
+
+GasGoData.readBundledCatalog = async function() {
+    const response = await fetch("./stations-pr.json");
+
+    if (!response.ok) {
+        throw new Error("Bundled catalog unavailable");
+    }
+
+    const data = await response.json();
+
+    return GasGoData.validateCatalog(
+        data.stations
+    ).map(station =>
+        station.tags && station.osmType && station.osmId
+            ? GasGoData.normalizeElement({
+                type: station.osmType,
+                id: station.osmId,
+                lat: station.lat,
+                lon: station.lon,
+                tags: station.tags
+            }) || station
+            : station
+    );
+};
+
+GasGoData.catalogCounts = function(stations) {
+    return {
+        fuel: stations.filter(s => s.type === "fuel").length,
+        ev: stations.filter(s => s.type === "ev").length
+    };
+};
+
+GasGoData.catalogAcceptable = function(next, previous) {
+    const a = GasGoData.catalogCounts(next);
+    const b = GasGoData.catalogCounts(previous);
+
+    return next.length >= 500 &&
+        a.fuel >= b.fuel * 0.90 &&
+        a.ev >= b.ev * 0.90;
+};
+
+const originalStationCacheSave = GasGoData.saveCache;
+
+GasGoData.saveCache = function(stations) {
+    const next = GasGoData.validateCatalog(stations);
+    const previous = GasGoData.validateCatalog(
+        GasGoData.loadCache()?.stations
+    );
+
+    if (!GasGoData.catalogAcceptable(next, previous)) {
+        console.warn("GasGo rejected incomplete catalog");
+        return false;
+    }
+
+    return originalStationCacheSave.call(this, next);
+};
+
+GasGoData.fetchStations = async function() {
+    let bundled = [];
+
+    try {
+        bundled = await GasGoData.readBundledCatalog();
+    } catch (error) {
+        console.warn(error);
+    }
+
+    const cache = GasGoData.loadCache();
+
+    const cached = GasGoData.validateCatalog(
+        cache?.stations
+    );
+
+    let stations = bundled;
+    let source = "OpenStreetMap bundled catalog";
+
+    if (
+        cached.length >= bundled.length &&
+        GasGoData.catalogAcceptable(cached, bundled)
+    ) {
+        stations = cached;
+        source = "OpenStreetMap cache";
+    }
+
+    if (stations.length) {
+        if (!cache?.fresh || stations === bundled) {
+            GasGoData.saveCache(stations);
+        }
+
+        if (!cache?.fresh) {
+            GasGoData.fetchLiveStations().catch(error =>
+                console.warn("Background refresh skipped", error)
+            );
+        }
+    } else {
+        try {
+            const result = await GasGoData.fetchLiveStations();
+            stations = GasGoData.validateCatalog(result.stations);
+            source = "OpenStreetMap";
+        } catch (error) {
+            console.warn("Station catalog unavailable", error);
+        }
+    }
+
+    const counts = GasGoData.catalogCounts(stations);
+
+    return {
+        stations,
+        source,
+        fallback: false,
+        cached: source.includes("cache"),
+        partial: stations.length < 500,
+        count: stations.length,
+        fuelCount: counts.fuel,
+        evCount: counts.ev
+    };
+};
