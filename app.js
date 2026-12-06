@@ -11347,3 +11347,500 @@ App.renderPriceHistory = function(station) {
         list.appendChild(row);
     });
 };
+
+
+/* GASGO PRICE ALERTS V1 */
+
+App.STORAGE.priceAlerts = "gasgoPriceAlertsV1";
+App.state.priceAlerts = [];
+
+App.formatAlertPrice = function(value) {
+    return "$" + (
+        Math.floor(value * 100 + 1e-9) / 100
+    ).toFixed(2);
+};
+
+const alertsOriginalLocal = App.loadLocalData;
+
+App.loadLocalData = function(...args) {
+    alertsOriginalLocal.apply(this, args);
+
+    const saved = App.loadStorage(
+        App.STORAGE.priceAlerts, []
+    );
+
+    App.state.priceAlerts =
+        Array.isArray(saved) ? saved : [];
+};
+
+App.savePriceAlerts = function() {
+    return App.saveStorage(
+        App.STORAGE.priceAlerts,
+        App.state.priceAlerts
+    );
+};
+
+App.getAlertStation = function(id) {
+    return App.state.stations.find(
+        station => String(station.id) === String(id)
+    );
+};
+
+App.checkPriceAlerts = function() {
+    let triggered = 0;
+
+    const previous = JSON.stringify(
+        App.state.priceAlerts
+    );
+
+    App.state.priceAlerts.forEach(alert => {
+        if (!alert.enabled) return;
+
+        const station = App.getAlertStation(
+            alert.stationId
+        );
+
+        if (!station || station.demo) return;
+
+        const price = GasGoData.getPriceForFuel(
+            station, alert.fuel
+        );
+
+        if (!Number.isFinite(price) || price <= 0) {
+            return;
+        }
+
+        alert.lastPrice = price;
+        alert.lastChecked = new Date().toISOString();
+
+        const reached = price <= alert.target + 1e-9;
+
+        if (reached && !alert.reached) {
+            alert.triggeredAt = new Date().toISOString();
+            alert.unread = true;
+            triggered++;
+        }
+
+        alert.reached = reached;
+    });
+
+    if (!App.savePriceAlerts()) {
+        App.state.priceAlerts = JSON.parse(previous);
+        App.toast("Unable to save price alerts.", "error");
+        return;
+    }
+
+    App.updatePriceAlertsButtons();
+
+    if (triggered) {
+        App.toast(
+            triggered + " estimated price alert"
+            + (triggered === 1 ? "" : "s")
+            + " reached!",
+            "success"
+        );
+    }
+};
+
+const alertsOriginalStations = App.loadStations;
+
+App.loadStations = async function(...args) {
+    const result = await alertsOriginalStations.apply(
+        this, args
+    );
+
+    if (App.state.stationsLoaded) {
+        App.checkPriceAlerts();
+    }
+
+    return result;
+};
+
+App.updatePriceAlertsButtons = function() {
+    const manage = App.$("gasgoManageAlerts");
+    const create = App.$("gasgoCreateAlert");
+    const station = App.state.selectedStation;
+
+    const unread = App.state.priceAlerts.filter(
+        alert => alert.unread
+    ).length;
+
+    if (manage) {
+        manage.textContent = "Price Alerts ("
+            + App.state.priceAlerts.length + ")"
+            + (unread ? " - " + unread + " new" : "");
+    }
+
+    if (create) {
+        create.disabled = !station
+            || station.type !== "fuel"
+            || station.demo;
+    }
+};
+
+const alertsOriginalSheet = App.renderStationSheet;
+
+App.renderStationSheet = function(...args) {
+    try {
+        return alertsOriginalSheet.apply(this, args);
+    } finally {
+        App.updatePriceAlertsButtons();
+    }
+};
+
+const alertsOriginalScreen = App.showScreen;
+
+App.showScreen = function(...args) {
+    const result = alertsOriginalScreen.apply(
+        this, args
+    );
+
+    App.updatePriceAlertsButtons();
+
+    return result;
+};
+
+App.openPriceAlertForm = function(
+    station = App.state.selectedStation,
+    alertId = null
+) {
+    if (!station || station.type !== "fuel"
+        || station.demo) return;
+
+    const existing = App.state.priceAlerts.find(
+        alert => alert.id === alertId
+    );
+
+    App.$("gasgoAlertForm")?.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "gasgoAlertForm";
+    overlay.className = "garage-remove-overlay";
+    overlay.style.zIndex = "1000000";
+
+    const panel = document.createElement("div");
+    panel.className =
+        "garage-remove-card price-alert-panel";
+
+    panel.innerHTML = `
+        <h2>${existing ? "Edit" : "Create"} Price Alert</h2>
+        <h3 id="alertStationName"></h3>
+
+        <label>Fuel type</label>
+
+        <select id="alertFuel">
+            <option value="regular">Regular</option>
+            <option value="premium">Premium</option>
+            <option value="diesel">Diesel</option>
+        </select>
+
+        <p id="alertCurrentPrice" class="muted mt-10"></p>
+
+        <label>Target price (USD/L)</label>
+
+        <input id="alertTarget"
+            type="number"
+            min="0.01"
+            max="10"
+            step="0.01"
+            inputmode="decimal"
+            placeholder="0.85">
+
+        <p class="muted mt-10">
+            Alerts use estimated fuel prices and are
+            checked when GasGo loads station data.
+        </p>
+
+        <button id="alertSave"
+            class="primary full-button mt-15">
+            Save alert
+        </button>
+
+        <button id="alertCancel"
+            class="secondary full-button mt-10">
+            Cancel
+        </button>
+    `;
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+
+    App.$("alertStationName").textContent =
+        station.name;
+
+    const fuel = App.$("alertFuel");
+    const target = App.$("alertTarget");
+
+    fuel.value = existing?.fuel
+        || App.state.selectedFuel
+        || "regular";
+
+    function updateCurrent() {
+        const price = GasGoData.getPriceForFuel(
+            station, fuel.value
+        );
+
+        App.$("alertCurrentPrice").textContent =
+            Number.isFinite(price) && price > 0
+                ? "Current estimate: "
+                    + App.formatAlertPrice(price) + "/L"
+                : "Current estimate unavailable";
+    }
+
+    fuel.onchange = updateCurrent;
+    updateCurrent();
+
+    if (existing) {
+        target.value = existing.target.toFixed(2);
+    }
+
+    App.$("alertCancel").onclick =
+        () => overlay.remove();
+
+    App.$("alertSave").onclick = () => {
+        const value = Number(target.value);
+
+        if (!Number.isFinite(value)
+            || value < 0.01
+            || value > 10
+            || Math.abs(value * 100
+                - Math.round(value * 100)) > 1e-6) {
+            App.toast(
+                "Enter a valid price with two decimals.",
+                "error"
+            );
+            return;
+        }
+
+        const duplicate = App.state.priceAlerts.some(
+            alert => alert.id !== alertId
+                && alert.stationId === station.id
+                && alert.fuel === fuel.value
+        );
+
+        if (duplicate) {
+            App.toast(
+                "An alert already exists for this fuel.",
+                "error"
+            );
+            return;
+        }
+
+        const previous = [...App.state.priceAlerts];
+
+        const record = {
+            id: existing?.id
+                || App.createVehicleId(),
+            stationId: station.id,
+            stationName: station.name,
+            fuel: fuel.value,
+            target: Math.round(value * 100) / 100,
+            enabled: existing?.enabled ?? true,
+            reached: false,
+            unread: false,
+            createdAt: existing?.createdAt
+                || new Date().toISOString()
+        };
+
+        App.state.priceAlerts = [
+            ...previous.filter(
+                alert => alert.id !== record.id
+            ),
+            record
+        ];
+
+        if (!App.savePriceAlerts()) {
+            App.state.priceAlerts = previous;
+            App.toast("Unable to save alert.", "error");
+            return;
+        }
+
+        overlay.remove();
+
+        App.checkPriceAlerts();
+        App.openPriceAlerts();
+    };
+};
+
+App.openPriceAlerts = function() {
+    App.$("gasgoAlertsDialog")?.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "gasgoAlertsDialog";
+    overlay.className = "garage-remove-overlay";
+
+    const panel = document.createElement("div");
+    panel.className =
+        "garage-remove-card price-alert-panel";
+
+    panel.innerHTML = `
+        <h2>Price Alerts</h2>
+
+        <p class="muted mt-10">
+            Manage your estimated fuel price targets.
+        </p>
+
+        <div id="gasgoAlertsList"></div>
+
+        <button id="gasgoCloseAlerts"
+            class="secondary full-button mt-15">
+            Close
+        </button>
+    `;
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+
+    App.$("gasgoCloseAlerts").onclick =
+        () => overlay.remove();
+
+    const list = App.$("gasgoAlertsList");
+
+    if (!App.state.priceAlerts.length) {
+        list.innerHTML = `
+            <div class="history-empty">
+                No price alerts yet.
+                Select a fuel station on the map
+                to create one.
+            </div>
+        `;
+        return;
+    }
+
+    App.state.priceAlerts.forEach(alert => {
+        const station = App.getAlertStation(
+            alert.stationId
+        );
+
+        const item = document.createElement("article");
+        item.className = "price-alert-item";
+
+        const title = document.createElement("h3");
+        title.textContent =
+            station?.name || alert.stationName;
+
+        const fuel = document.createElement("p");
+        fuel.className = "alert-fuel-label";
+        fuel.textContent = alert.fuel;
+
+        const status = document.createElement("div");
+        status.className = "price-alert-status";
+
+        if (!alert.enabled) {
+            status.textContent = "Paused";
+        } else if (!station) {
+            status.textContent = "Station unavailable";
+        } else if (alert.reached) {
+            status.textContent = "Target reached";
+            status.classList.add("alert-reached");
+        } else {
+            status.textContent = "Monitoring";
+        }
+
+        const values = document.createElement("div");
+        values.className = "alert-price-values";
+
+        const current = station
+            ? GasGoData.getPriceForFuel(
+                station, alert.fuel
+            )
+            : Infinity;
+
+        [
+            ["Target", App.formatAlertPrice(alert.target)],
+            ["Current estimate",
+                Number.isFinite(current) && current > 0
+                    ? App.formatAlertPrice(current)
+                    : "N/A"]
+        ].forEach(([label,value]) => {
+            const cell = document.createElement("div");
+            const span = document.createElement("span");
+            const strong = document.createElement("strong");
+
+            span.textContent = label;
+            strong.textContent = value;
+
+            cell.append(span,strong);
+            values.appendChild(cell);
+        });
+
+        item.append(title,fuel,status,values);
+
+        if (alert.unread) {
+            const notice = document.createElement("p");
+            notice.className = "alert-new-notice";
+            notice.textContent = "New price alert";
+            item.appendChild(notice);
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "favorite-actions";
+
+        function action(label, handler) {
+            const button = document.createElement("button");
+            button.className = "secondary";
+            button.textContent = label;
+            button.onclick = handler;
+            actions.appendChild(button);
+            return button;
+        }
+
+        function update(changes) {
+            const previous = [...App.state.priceAlerts];
+
+            App.state.priceAlerts = previous.map(a =>
+                a.id === alert.id
+                    ? {...a,...changes}
+                    : a
+            );
+
+            if (!App.savePriceAlerts()) {
+                App.state.priceAlerts = previous;
+                App.toast("Unable to update alert.", "error");
+                return;
+            }
+
+            App.checkPriceAlerts();
+            App.openPriceAlerts();
+        }
+
+        if (station) {
+            action("Edit", () =>
+                App.openPriceAlertForm(station, alert.id)
+            );
+        }
+
+        action(
+            alert.enabled ? "Pause" : "Resume",
+            () => update({enabled: !alert.enabled})
+        );
+
+        if (alert.unread) {
+            action("Mark read", () =>
+                update({unread: false})
+            );
+        }
+
+        const remove = action("Remove", () => {
+            const previous = [...App.state.priceAlerts];
+
+            App.state.priceAlerts = previous.filter(
+                a => a.id !== alert.id
+            );
+
+            if (!App.savePriceAlerts()) {
+                App.state.priceAlerts = previous;
+                App.toast("Unable to remove alert.", "error");
+                return;
+            }
+
+            App.updatePriceAlertsButtons();
+            App.openPriceAlerts();
+        });
+
+        remove.classList.add("favorite-remove");
+
+        item.appendChild(actions);
+        list.appendChild(item);
+    });
+};

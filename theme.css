@@ -791,3 +791,89 @@ html[data-theme="light"] .garage-remove-card {
     font-size: 13px;
     opacity: .7;
 }
+
+
+/* GASGO PRICE ALERTS UI */
+
+.price-alert-panel {
+    max-width: 520px;
+    max-height: 85dvh;
+    overflow-y: auto;
+}
+
+.price-alert-panel h3 {
+    margin-top: 8px;
+}
+
+.price-alert-panel label {
+    display: block;
+    margin: 16px 0 6px;
+    font-size: 13px;
+}
+
+.price-alert-panel input,
+.price-alert-panel select {
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    font: inherit;
+    box-sizing: border-box;
+}
+
+.price-alert-item {
+    padding: 14px;
+    border: 1px solid rgba(128,128,128,.3);
+    border-radius: 15px;
+    margin-top: 12px;
+}
+
+.alert-fuel-label {
+    text-transform: capitalize;
+    font-size: 13px;
+    opacity: .7;
+}
+
+.price-alert-status {
+    display: inline-block;
+    background: rgba(128,128,128,.12);
+    padding: 6px 10px;
+    border-radius: 8px;
+    margin-top: 10px;
+    font-size: 12px;
+}
+
+.price-alert-status.alert-reached {
+    background: rgba(22,163,74,.15);
+    color: #16a34a;
+}
+
+.alert-price-values {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.alert-price-values div {
+    padding: 12px;
+    background: rgba(128,128,128,.09);
+    border-radius: 10px;
+}
+
+.alert-price-values span {
+    display: block;
+    font-size: 11px;
+    opacity: .7;
+}
+
+.alert-price-values strong {
+    display: block;
+    font-size: 22px;
+    margin-top: 5px;
+}
+
+.alert-new-notice {
+    color: #16a34a;
+    font-size: 12px;
+    margin-top: 10px;
+}
