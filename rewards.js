@@ -364,7 +364,7 @@
   function renderFeatured() {
     const ids = [
       "gg02", "pu01", "sh04",
-      "gg04", "to03", "tx02"
+      "to03", "tx02"
     ];
 
     $("featuredRewards").innerHTML =

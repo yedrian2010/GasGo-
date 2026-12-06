@@ -15,7 +15,6 @@ window.GasGoRewardsData = {
     welcomeBonus: 100,
     vehicleBonus: 50,
     referralBonus: 150,
-    gasGoLinkBonus: 200,
     startingPoints: 0,
     pointsExpirationDays: 365
   },
@@ -157,33 +156,6 @@ window.GasGoRewardsData = {
       description: "Get $10 off an eligible fuel purchase.",
       points: 5000,
       icon: "⛽"
-    },
-    {
-      id: "gg04",
-      program: "gasgo",
-      category: "technology",
-      name: "$5 Off GasGo Link",
-      description: "Save on your GasGo Link device.",
-      points: 2500,
-      icon: "📱"
-    },
-    {
-      id: "gg05",
-      program: "gasgo",
-      category: "technology",
-      name: "50% Off GasGo Link",
-      description: "Get half off the proposed device price.",
-      points: 10000,
-      icon: "📱"
-    },
-    {
-      id: "gg06",
-      program: "gasgo",
-      category: "technology",
-      name: "Free GasGo Link",
-      description: "Redeem points for a GasGo Link device.",
-      points: 20000,
-      icon: "🎁"
     },
     {
       id: "gg07",
