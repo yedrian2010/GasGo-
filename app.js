@@ -318,24 +318,17 @@ App.VEHICLES = {
    ========================================================= */
 
 App.DEFAULT_VEHICLE = {
-  year: 2015,
-  make: "Chevrolet",
-  model: "Sonic",
-
-  configuration:
-    "Gasoline • 1.4L Turbo / 1.8L",
-
-  powertrain: "Gasoline",
-
-  level: 68,
-  fullRange: 350,
-
-  tankCapacity: 46,
-
+  year: null,
+  make: "",
+  model: "",
+  configuration: "",
+  powertrain: "",
+  level: 0,
+  fullRange: 0,
+  tankCapacity: null,
   batteryCapacity: null,
   batteryKWh: null,
-
-  capacitySource: "vehicle-database"
+  capacitySource: null
 };
 
 
@@ -8135,94 +8128,17 @@ App.renderPriceReference = function () {
    ========================================================= */
 
 App.resetApp = function () {
-
-  const confirmed =
-    window.confirm(
-      "Reset GasGo? This will remove your saved vehicle, fuel logs, rewards progress and app setup from this device."
-    );
-
-
-  if (!confirmed) {
-    return;
-  }
-
-
-  Object.values(
-    App.STORAGE
-  ).forEach(key => {
-
-    try {
-      localStorage.removeItem(
-        key
-      );
-    } catch (error) {
-      console.warn(
-        "GasGo reset storage error:",
-        error
-      );
-    }
-
-  });
-
-
-  App.state.vehicle = {
-    ...App.DEFAULT_VEHICLE
-  };
-
-
-  App.state.rewards =
-    JSON.parse(
-      JSON.stringify(
-        App.DEFAULT_REWARDS
-      )
-    );
-
-
-  App.state.fuelLogs = [];
-
-  App.state.favorites = [];
-
-  App.state.selectedStation =
-    null;
-
-  App.state.smartStop =
-    null;
-
-  App.state.planStation =
-    null;
-
-
-  App.renderHomeVehicle();
-
-  App.renderVehicle();
-
-  App.renderRewards();
-
-  App.renderDashboard();
-
-  App.renderStationSheet();
-
-  App.updateSmartStop();
-
-  App.renderPlanMyStop();
-
-
-  App.toast(
-    "GasGo reset complete.",
-    "success"
+  const confirmed = window.confirm(
+    "Reset GasGo? This will remove your saved vehicle, fuel logs and app setup from this device."
   );
 
+  if (!confirmed) return;
 
-  setTimeout(() => {
+  Object.values(App.STORAGE).forEach(key => {
+    localStorage.removeItem(key);
+  });
 
-    App.showScreen(
-      "home"
-    );
-
-    App.showOnboarding();
-
-  }, 250);
-
+  window.location.reload();
 };
 
 
