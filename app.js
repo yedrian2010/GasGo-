@@ -9230,3 +9230,275 @@ App.renderGarageList = function (...args) {
         item.appendChild(actions);
     });
 };
+
+
+/* GASGO VEHICLE CUSTOMIZATION V1 */
+
+const garageCustomizationSync = App.syncActiveVehicle;
+
+App.syncActiveVehicle = function () {
+    const garage = App.state.garage;
+
+    const previous = garage.vehicles.find(
+        v => v.id === garage.activeVehicleId
+    );
+
+    if (previous && App.state.vehicle) {
+        App.state.vehicle.customization =
+            previous.customization || {};
+    }
+
+    return garageCustomizationSync.call(this);
+};
+
+App.resizeGaragePhoto = async function (file) {
+    const url = URL.createObjectURL(file);
+
+    try {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+
+        const scale = Math.min(
+            1,
+            480 / Math.max(image.width, image.height)
+        );
+
+        const canvas = document.createElement("canvas");
+
+        canvas.width = Math.max(
+            1, Math.round(image.width * scale)
+        );
+
+        canvas.height = Math.max(
+            1, Math.round(image.height * scale)
+        );
+
+        const ctx = canvas.getContext("2d");
+
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.drawImage(
+            image, 0, 0, canvas.width, canvas.height
+        );
+
+        return canvas.toDataURL("image/jpeg", 0.75);
+    } finally {
+        URL.revokeObjectURL(url);
+    }
+};
+
+App.customizeGarageVehicle = function (id) {
+    const vehicle = App.state.garage.vehicles.find(
+        v => v.id === id
+    );
+
+    if (!vehicle || App.$("garageCustomizeDialog")) return;
+
+    const custom = vehicle.customization || {};
+
+    let photo = custom.photo || "";
+    let loading = false;
+
+    const dialog = document.createElement("div");
+
+    dialog.id = "garageCustomizeDialog";
+    dialog.className = "garage-remove-overlay";
+
+    dialog.innerHTML = `
+        <div class="garage-remove-card garage-custom-card">
+            <h2>Customize vehicle</h2>
+
+            <div class="garage-photo-preview"
+                 id="garagePhotoPreview"></div>
+
+            <label>Vehicle photo</label>
+            <input id="garagePhotoInput"
+                   type="file" accept="image/*">
+
+            <button id="garageClearPhoto"
+                    class="secondary full-button mt-10">
+                Remove photo
+            </button>
+
+            <label>Vehicle nickname</label>
+            <input id="garageNickname"
+                   maxlength="30"
+                   placeholder="Example: My Sonic">
+
+            <label>Vehicle color</label>
+            <input id="garageColor" type="color">
+
+            <button id="garageSaveCustom"
+                    class="primary full-button mt-15">
+                Save customization
+            </button>
+
+            <button id="garageCancelCustom"
+                    class="secondary full-button mt-10">
+                Cancel
+            </button>
+        </div>
+    `;
+
+    document.body.appendChild(dialog);
+
+    const nickname = App.$("garageNickname");
+    const color = App.$("garageColor");
+    const preview = App.$("garagePhotoPreview");
+    const save = App.$("garageSaveCustom");
+
+    nickname.value = custom.nickname || "";
+    color.value = custom.color || "#00c65a";
+
+    function renderPreview() {
+        preview.replaceChildren();
+        preview.style.borderColor = color.value;
+
+        if (photo) {
+            const img = document.createElement("img");
+            img.src = photo;
+            img.alt = "Vehicle photo";
+            preview.appendChild(img);
+        } else {
+            preview.textContent = "No vehicle photo";
+        }
+    }
+
+    renderPreview();
+
+    color.oninput = renderPreview;
+
+    App.$("garagePhotoInput").onchange = async event => {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        loading = true;
+        save.disabled = true;
+
+        try {
+            photo = await App.resizeGaragePhoto(file);
+            renderPreview();
+        } catch (error) {
+            App.toast(
+                "Unable to open this photo. Try JPG or PNG.",
+                "error"
+            );
+        } finally {
+            loading = false;
+            save.disabled = false;
+        }
+    };
+
+    App.$("garageClearPhoto").onclick = () => {
+        if (loading) return;
+        photo = "";
+        App.$("garagePhotoInput").value = "";
+        renderPreview();
+    };
+
+    App.$("garageCancelCustom").onclick = () => {
+        dialog.remove();
+    };
+
+    save.onclick = () => {
+        if (loading) return;
+
+        const garage = App.state.garage;
+
+        const target = garage.vehicles.find(
+            v => v.id === id
+        );
+
+        if (!target) return;
+
+        const previous = target.customization;
+
+        target.customization = {
+            nickname: nickname.value.trim(),
+            color: color.value,
+            photo
+        };
+
+        if (!App.saveGarage()) {
+            target.customization = previous;
+
+            App.toast(
+                "Not enough storage to save customization.",
+                "error"
+            );
+
+            return;
+        }
+
+        if (garage.activeVehicleId === id) {
+            App.state.vehicle.customization =
+                target.customization;
+
+            App.saveStorage(
+                App.STORAGE.vehicle,
+                App.state.vehicle
+            );
+        }
+
+        dialog.remove();
+        App.renderGarageList();
+
+        App.toast("Vehicle customized.", "success");
+    };
+};
+
+const garageCustomizationRender = App.renderGarageList;
+
+App.renderGarageList = function (...args) {
+    garageCustomizationRender.apply(this, args);
+
+    const panel = App.$("gasgo-garage-list");
+    if (!panel) return;
+
+    const items = panel.querySelectorAll(
+        ".garage-vehicle-item"
+    );
+
+    App.state.garage.vehicles.forEach((vehicle, index) => {
+        const item = items[index];
+        if (!item) return;
+
+        const custom = vehicle.customization || {};
+
+        if (custom.color) {
+            item.style.borderLeft =
+                "5px solid " + custom.color;
+        }
+
+        if (custom.nickname) {
+            const name = document.createElement("h3");
+
+            name.textContent = custom.nickname;
+            name.className = "garage-custom-name";
+
+            item.prepend(name);
+        }
+
+        if (custom.photo) {
+            const image = document.createElement("img");
+
+            image.src = custom.photo;
+            image.alt = "Vehicle photo";
+            image.className = "garage-custom-photo";
+
+            item.prepend(image);
+        }
+
+        const button = document.createElement("button");
+
+        button.className = "secondary full-button mt-10";
+        button.textContent = "Customize vehicle";
+
+        button.onclick = () =>
+            App.customizeGarageVehicle(vehicle.id);
+
+        item.appendChild(button);
+    });
+};

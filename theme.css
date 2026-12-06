@@ -394,3 +394,59 @@ html[data-theme="light"] .garage-remove-card {
     background: white;
     color: #142019;
 }
+
+
+/* GARAGE CUSTOMIZATION UI */
+
+.garage-custom-card {
+    max-height: 85dvh;
+    overflow-y: auto;
+}
+
+.garage-custom-card label {
+    display: block;
+    margin: 16px 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.garage-custom-card input {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.garage-custom-card input[type="color"] {
+    height: 45px;
+    cursor: pointer;
+}
+
+.garage-photo-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 150px;
+    border: 2px dashed #00c65a;
+    border-radius: 16px;
+    margin-top: 16px;
+    overflow: hidden;
+    font-size: 13px;
+}
+
+.garage-photo-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.garage-custom-photo {
+    width: 100%;
+    height: 160px;
+    object-fit: cover;
+    border-radius: 12px;
+    margin-bottom: 12px;
+}
+
+.garage-custom-name {
+    margin-bottom: 5px;
+    font-size: 19px;
+}
