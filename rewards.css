@@ -1933,3 +1933,225 @@ input[type="checkbox"] {
     font-size: 12px;
     background: rgba(34,197,94,.10);
 }
+
+
+/* GASGO MEMBERSHIP UI V2 */
+
+.membership-v2-card {
+    color: #f4f4f5;
+    background: linear-gradient(
+      145deg,#252a27,#101411
+    );
+    border: 1px solid var(--member-color);
+    border-radius: 22px;
+    padding: 22px;
+    margin: 12px 0;
+    overflow: hidden;
+}
+
+.membership-v2-current {
+    box-shadow: 0 0 18px rgba(34,197,94,.18);
+    border-width: 2px;
+}
+
+.membership-v2-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--member-color);
+    font-size: 22px;
+}
+
+.membership-v2-header span {
+    font-size: 36px;
+}
+
+.membership-v2-card h3 {
+    color: var(--member-color);
+    font-size: 28px;
+    margin: 14px 0 2px;
+    letter-spacing: 2px;
+}
+
+.membership-v2-label {
+    font-size: 10px;
+    letter-spacing: 4px;
+    opacity: .7;
+}
+
+.membership-v2-stats,
+.membership-v2-summary {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 12px;
+    margin: 20px 0;
+}
+
+.membership-v2-stats small,
+.membership-v2-summary small {
+    display: block;
+    font-size: 11px;
+    opacity: .75;
+    margin-bottom: 6px;
+}
+
+.membership-v2-stats strong {
+    color: var(--member-color);
+    font-size: 23px;
+}
+
+.membership-v2-benefits p {
+    font-size: 12px;
+    margin: 8px 0;
+    line-height: 1.5;
+}
+
+.membership-v2-status {
+    margin-top: 18px;
+    padding: 10px;
+    border-radius: 10px;
+    text-align: center;
+    background: rgba(255,255,255,.08);
+    color: var(--member-color);
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.membership-v2-section {
+    padding: 20px;
+    margin: 16px 0;
+    border-radius: 22px;
+    border: 1px solid rgba(34,197,94,.25);
+    background: rgba(34,197,94,.04);
+}
+
+.membership-v2-section h2 {
+    font-size: 20px;
+    margin: 0 0 14px;
+}
+
+.membership-v2-summary > div {
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(128,128,128,.10);
+}
+
+.membership-v2-summary strong {
+    font-size: 18px;
+}
+
+.membership-v2-progress {
+    height: 9px;
+    border-radius: 20px;
+    background: rgba(128,128,128,.20);
+    overflow: hidden;
+}
+
+.membership-v2-progress > div {
+    height: 100%;
+    background: #16a34a;
+    border-radius: 20px;
+    transition: width .4s ease;
+}
+
+.membership-v2-note {
+    font-size: 12px;
+    line-height: 1.6;
+    opacity: .8;
+    margin: 10px 0;
+}
+
+.membership-v2-renewal {
+    padding: 15px;
+    border-radius: 14px;
+    background: rgba(128,128,128,.10);
+    margin-top: 15px;
+}
+
+.membership-v2-renewal p {
+    margin: 8px 0;
+}
+
+.membership-v2-renewal small {
+    font-size: 11px;
+    line-height: 1.6;
+    opacity: .8;
+}
+
+.membership-history-row {
+    padding: 14px 0;
+    border-bottom: 1px solid rgba(128,128,128,.2);
+}
+
+.membership-history-row p {
+    margin: 6px 0;
+    font-size: 13px;
+}
+
+.membership-history-row small {
+    opacity: .75;
+}
+
+.membership-celebration {
+    width: min(85vw,380px);
+    box-sizing: border-box;
+    background: #111a14;
+    color: white;
+    border: 1px solid #16a34a;
+    border-radius: 26px;
+    padding: 28px;
+    text-align: center;
+    animation: membership-pop .45s ease;
+}
+
+.membership-celebration::backdrop {
+    background: rgba(0,0,0,.75);
+}
+
+.membership-celebration-crown {
+    font-size: 75px;
+    animation: membership-crown 1.5s ease infinite;
+}
+
+.membership-celebration strong {
+    display: block;
+    color: #86efac;
+    margin: 20px 0;
+}
+
+.membership-v2-button {
+    width: 100%;
+    border: 0;
+    border-radius: 12px;
+    padding: 14px;
+    background: #15803d;
+    color: white;
+    font-weight: 700;
+}
+
+@keyframes membership-pop {
+    from {
+        opacity: 0;
+        transform: scale(.85);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes membership-crown {
+    0%,100% {
+        transform: translateY(0);
+    }
+    50% {
+        transform: translateY(-8px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .membership-celebration,
+    .membership-celebration-crown {
+        animation: none;
+    }
+}

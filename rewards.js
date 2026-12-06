@@ -65,7 +65,7 @@
       favorite: "",
       lifetimePoints: bonus,
       annualPoints: bonus,
-      year: new Date().getFullYear(),
+      year: membershipYear(),
       totalRedeemed: 0,
       transactions: [{
         id: uid(),
@@ -77,6 +77,85 @@
       }],
       redemptions: []
     };
+  }
+
+
+  /* GASGO MEMBERSHIP V2 */
+
+  function membershipYear() {
+    return Number(
+      new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/Puerto_Rico",
+        year: "numeric"
+      }).format(new Date())
+    );
+  }
+
+  function membershipTierFor(points) {
+    return [...DATA.tiers]
+      .reverse()
+      .find(tier =>
+        points >= tier.minPoints
+      ) || DATA.tiers[0];
+  }
+
+  function membershipHistory(target) {
+    if (!Array.isArray(target.membershipHistory)) {
+      target.membershipHistory = [];
+    }
+
+    return target.membershipHistory;
+  }
+
+  function recordMembershipChange(
+    target,
+    previous,
+    current,
+    reason
+  ) {
+    if (previous.id === current.id) return;
+
+    membershipHistory(target).unshift({
+      id: uid(),
+      from: previous.id,
+      to: current.id,
+      reason,
+      year: membershipYear(),
+      points: target.annualPoints,
+      date: new Date().toISOString()
+    });
+  }
+
+  function normalizeMembership(target) {
+    const year = membershipYear();
+
+    target.annualPoints = Math.max(
+      0,
+      Math.floor(
+        Number(target.annualPoints) || 0
+      )
+    );
+
+    membershipHistory(target);
+
+    if (target.year !== year) {
+
+      const previous = membershipTierFor(
+        target.annualPoints
+      );
+
+      target.year = year;
+      target.annualPoints = 0;
+
+      recordMembershipChange(
+        target,
+        previous,
+        DATA.tiers[0],
+        "Annual renewal"
+      );
+    }
+
+    return target;
   }
 
   function loadState() {
@@ -105,12 +184,7 @@
             : 0;
       });
 
-      if (saved.year !== new Date().getFullYear()) {
-        saved.year = new Date().getFullYear();
-        saved.annualPoints = 0;
-      }
-
-      return saved;
+      return normalizeMembership(saved);
 
     } catch (error) {
       console.warn("Unable to load rewards:", error);
@@ -209,39 +283,357 @@
       Math.max(0, Math.min(100, progress)) + "%";
   }
 
+
+  function membershipBenefits(tier) {
+    const benefits = [
+      (DATA.settings.pointsPerDollar *
+        tier.multiplier) +
+        " points per eligible dollar",
+      "Birthday reward",
+      "Fuel and car wash rewards"
+    ];
+
+    if (tier.id === "silver") {
+      benefits.push("25% more base purchase points");
+    }
+
+    if (tier.id === "gold") {
+      benefits.push(
+        "50% more base purchase points",
+        "Access to Gold Exclusive promotions"
+      );
+    }
+
+    if (tier.id === "platinum") {
+      benefits.push(
+        "Double base purchase points",
+        "Access to Gold Exclusive promotions"
+      );
+    }
+
+    return benefits;
+  }
+
   function renderLevels() {
     const current = getTier();
 
-    $("membershipLevels").innerHTML =
-      DATA.tiers.map(tier => `
-        <article
-          class="level-card ${
-            current.id === tier.id ? "current" : ""
-          }"
-          style="--tier-color:${tier.color}">
+    const container = $("membershipLevels");
 
-          <div class="level-icon">🏆</div>
+    container.innerHTML = DATA.tiers.map(tier => `
+      <article
+        class="membership-v2-card
+          ${current.id === tier.id
+            ? "membership-v2-current" : ""}"
+        style="--member-color:${tier.color}">
 
-          <div class="level-info">
-            <h3>${tier.name}</h3>
-            <p>
-              ${format(tier.minPoints)} annual points
-              ${current.id === tier.id
-                ? " · Current level" : ""}
-            </p>
+        <div class="membership-v2-header">
+          <strong>GasGo</strong>
+          <span>♛</span>
+        </div>
+
+        <h3>${tier.name.toUpperCase()}</h3>
+
+        <p class="membership-v2-label">
+          MEMBERSHIP
+        </p>
+
+        <div class="membership-v2-stats">
+          <div>
+            <small>Points per dollar</small>
+            <strong>
+              ${DATA.settings.pointsPerDollar *
+                tier.multiplier}
+            </strong>
           </div>
 
-          <div class="level-multiplier">
-            ${tier.multiplier}x
+          <div>
+            <small>Annual points required</small>
+            <strong>
+              ${format(tier.minPoints)}
+            </strong>
           </div>
+        </div>
 
-        </article>
-      `).join("");
+        <div class="membership-v2-benefits">
+          ${membershipBenefits(tier).map(
+            benefit => `<p>✓ ${escapeHTML(benefit)}</p>`
+          ).join("")}
+        </div>
+
+        <div class="membership-v2-status">
+          ${current.id === tier.id
+            ? "YOUR CURRENT LEVEL"
+            : state.annualPoints >= tier.minPoints
+              ? "LEVEL ACHIEVED"
+              : format(
+                  tier.minPoints - state.annualPoints
+                ) + " more annual points required"}
+        </div>
+
+      </article>
+    `).join("");
   }
 
-  /* =========================================
-     PROGRAMS
-     ========================================= */
+  function renderMembershipDetails() {
+    const container = $("gasgoMembershipDetails");
+
+    if (!container) return;
+
+    const tier = getTier();
+    const next = getNextTier();
+
+    const renewalYear = membershipYear() + 1;
+
+    const renewal = new Date(
+      Date.UTC(renewalYear,0,1,4)
+    );
+
+    const days = Math.max(
+      0,
+      Math.ceil(
+        (renewal.getTime() - Date.now()) /
+        86400000
+      )
+    );
+
+    const progress = next
+      ? Math.max(0,Math.min(100,
+          (state.annualPoints - tier.minPoints) /
+          (next.minPoints - tier.minPoints) * 100
+        ))
+      : 100;
+
+    container.innerHTML = `
+      <h2>Your Membership</h2>
+
+      <div class="membership-v2-summary">
+
+        <div>
+          <small>Current level</small>
+          <strong>${tier.name}</strong>
+        </div>
+
+        <div>
+          <small>Annual qualifying points</small>
+          <strong>${format(state.annualPoints)}</strong>
+        </div>
+
+        <div>
+          <small>GasGo redeemable balance</small>
+          <strong>${format(balance("gasgo"))} pts</strong>
+        </div>
+
+        <div>
+          <small>Base earning rate</small>
+          <strong>
+            ${DATA.settings.pointsPerDollar *
+              tier.multiplier} pts/$
+          </strong>
+        </div>
+
+      </div>
+
+      <div class="membership-v2-progress">
+        <div style="width:${progress}%"></div>
+      </div>
+
+      <p class="membership-v2-note">
+        ${next
+          ? format(
+              next.minPoints - state.annualPoints
+            ) + " points to reach " + next.name
+          : "Highest membership level achieved"}
+      </p>
+
+      <div class="membership-v2-renewal">
+        <strong>Annual renewal</strong>
+
+        <p>January 1, ${renewalYear}</p>
+
+        <p>${days} days remaining</p>
+
+        <small>
+          Your qualifying points reset each
+          calendar year. Redeeming rewards does
+          not lower your membership level.
+          Your redeemable balance is not reset
+          by membership renewal.
+        </small>
+      </div>
+
+      <p class="membership-v2-note">
+        Membership is based on points earned
+        during the current calendar year.
+        Earn qualifying points again after
+        renewal to reach your preferred level.
+        All benefits are simulated.
+      </p>
+    `;
+  }
+
+  function renderMembershipHistory() {
+    const container = $("gasgoMembershipHistory");
+
+    if (!container) return;
+
+    container.replaceChildren();
+
+    const title = document.createElement("h2");
+
+    title.textContent = "Membership History";
+
+    container.appendChild(title);
+
+    const records = membershipHistory(state);
+
+    if (!records.length) {
+      const empty = document.createElement("p");
+
+      empty.className = "membership-v2-note";
+
+      empty.textContent =
+        "Your future membership changes " +
+        "will appear here.";
+
+      container.appendChild(empty);
+      return;
+    }
+
+    records.forEach(record => {
+
+      const from = DATA.tiers.find(
+        tier => tier.id === record.from
+      );
+
+      const to = DATA.tiers.find(
+        tier => tier.id === record.to
+      );
+
+      if (!from || !to) return;
+
+      const row = document.createElement("article");
+
+      row.className = "membership-history-row";
+
+      const name = document.createElement("strong");
+
+      name.textContent =
+        from.name + " → " + to.name;
+
+      const reason = document.createElement("p");
+
+      reason.textContent = record.reason;
+
+      const date = document.createElement("small");
+
+      date.textContent =
+        formatDate(record.date) +
+        " · " + format(record.points) +
+        " annual pts";
+
+      row.append(name,reason,date);
+
+      container.appendChild(row);
+    });
+  }
+
+  function showMembershipCelebration() {
+    const records = membershipHistory(state);
+
+    const latest = records[0];
+
+    if (!latest ||
+        latest.id === state.lastCelebratedMembership) {
+      return;
+    }
+
+    const from = DATA.tiers.find(
+      tier => tier.id === latest.from
+    );
+
+    const to = DATA.tiers.find(
+      tier => tier.id === latest.to
+    );
+
+    if (!from || !to ||
+        to.minPoints <= from.minPoints) {
+      return;
+    }
+
+    if (Date.now() -
+        new Date(latest.date).getTime() > 120000) {
+      return;
+    }
+
+    if ($("gasgoMembershipCelebration")) return;
+
+    const previous =
+      state.lastCelebratedMembership;
+
+    state.lastCelebratedMembership = latest.id;
+
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(state)
+      );
+
+    } catch (error) {
+      state.lastCelebratedMembership = previous;
+      return;
+    }
+
+    const dialog = document.createElement("dialog");
+
+    dialog.id = "gasgoMembershipCelebration";
+    dialog.className = "membership-celebration";
+
+    const crown = document.createElement("div");
+
+    crown.className = "membership-celebration-crown";
+    crown.style.color = to.color;
+    crown.textContent = "♛";
+
+    const title = document.createElement("h2");
+
+    title.textContent =
+      "Congratulations!";
+
+    const message = document.createElement("p");
+
+    message.textContent =
+      "You are now a GasGo " +
+      to.name + " member!";
+
+    const benefit = document.createElement("strong");
+
+    benefit.textContent =
+      (DATA.settings.pointsPerDollar *
+        to.multiplier) +
+      " points per eligible dollar";
+
+    const button = document.createElement("button");
+
+    button.type = "button";
+    button.className = "membership-v2-button";
+    button.textContent = "Continue";
+
+    button.onclick = () => dialog.close();
+
+    dialog.addEventListener(
+      "close",
+      () => dialog.remove(),
+      {once:true}
+    );
+
+    dialog.append(
+      crown,title,message,benefit,button
+    );
+
+    document.body.appendChild(dialog);
+
+    dialog.showModal();
+  }
 
   function renderPrograms() {
     $("overviewPrograms").innerHTML =
@@ -1121,10 +1513,21 @@
   function addPoints(id, points, title) {
     if (!program(id) || points <= 0) return;
 
+    normalizeMembership(state);
+
+    const previousTier = getTier();
+
     state.balances[id] = balance(id) + points;
 
     state.lifetimePoints += points;
     state.annualPoints += points;
+
+    recordMembershipChange(
+      state,
+      previousTier,
+      getTier(),
+      title
+    );
 
     state.transactions.unshift({
       id: uid(),
@@ -2039,6 +2442,7 @@
     if (id === "history") {
       renderHistory();
       renderCarWashCoupons();
+      renderMembershipHistory();
     }
     if (id === "offers") renderOffers();
 
@@ -2782,7 +3186,10 @@
   }
 
   function renderAll() {
+    normalizeMembership(state);
+
     renderMembership();
+    renderMembershipDetails();
     renderBirthdayRewards();
     renderPurchaseRecords();
     renderCarWashRewards();
@@ -2795,7 +3202,9 @@
     renderOffers();
     renderHistory();
     renderCarWashCoupons();
+    renderMembershipHistory();
     updatePurchasePreview();
+    showMembershipCelebration();
   }
 
   function initialize() {
@@ -2808,6 +3217,16 @@
       updatePromotionCountdowns,
       1000
     );
+
+    setInterval(() => {
+      if (state.year !== membershipYear()) {
+        state = loadState();
+        normalizeMembership(state);
+        saveState();
+        renderAll();
+      }
+    },60000);
+
 
     console.log(
       "GasGo Rewards Engine V1.0.0 initialized."
