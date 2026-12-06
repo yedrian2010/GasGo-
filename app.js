@@ -8639,3 +8639,41 @@ App.updateOnboardingModels = function () {
 
     App.updateOnboardingVehicleSpec();
 };
+
+
+/* GASGO EMPTY GARAGE V1 */
+
+App.hasVehicle = function () {
+    const v = App.state.vehicle;
+    return Boolean(v && v.year && v.make && v.model);
+};
+
+App.renderEmptyGarage = function () {
+    const screen = App.$("screen-car");
+    if (!screen) return;
+
+    let card = App.$("gasgo-empty-garage");
+
+    if (!card) {
+        card = document.createElement("div");
+        card.id = "gasgo-empty-garage";
+        card.innerHTML = `
+            <h2>Your garage is empty</h2>
+            <p>Add your first vehicle to unlock personalized range estimates and fuel tracking.</p>
+            <button type="button" onclick="GasGoApp.showOnboarding()">
+                + Add your first vehicle
+            </button>
+        `;
+        screen.prepend(card);
+    }
+
+    card.hidden = App.hasVehicle();
+};
+
+const originalGarageRender = App.renderVehicle;
+
+App.renderVehicle = function (...args) {
+    const result = originalGarageRender.apply(this, args);
+    App.renderEmptyGarage();
+    return result;
+};

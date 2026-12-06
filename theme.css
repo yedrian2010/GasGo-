@@ -247,3 +247,40 @@ html[data-theme="light"] .leaflet-control-zoom a {
     color: #142019 !important;
     border-color: #dce5df !important;
 }
+
+/* EMPTY GARAGE CARD */
+
+#gasgo-empty-garage {
+    margin: 16px;
+    padding: 28px 20px;
+    border: 1px solid #244331;
+    border-radius: 22px;
+    background: #101b14;
+    color: #ffffff;
+    text-align: center;
+}
+
+#gasgo-empty-garage[hidden] {
+    display: none !important;
+}
+
+#gasgo-empty-garage p {
+    opacity: .75;
+    margin: 12px 0 20px;
+}
+
+#gasgo-empty-garage button {
+    width: 100%;
+    padding: 15px;
+    border: none;
+    border-radius: 14px;
+    background: #00d45b;
+    color: #07120a;
+    font-weight: 700;
+}
+
+html[data-theme="light"] #gasgo-empty-garage {
+    background: #ffffff;
+    color: #142019;
+    border-color: #dce5df;
+}
