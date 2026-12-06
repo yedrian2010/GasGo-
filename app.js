@@ -10061,3 +10061,612 @@ App.deleteFuelLog = function (...args) {
 
     return result;
 };
+
+
+/* GASGO MAINTENANCE V1 */
+
+App.STORAGE.maintenance = "gasgoMaintenanceV1";
+
+App.state.maintenance = {
+    records: [],
+    odometers: {}
+};
+
+App.MAINTENANCE_TYPES = [
+    "Oil change",
+    "Tires & rotation",
+    "Battery replacement",
+    "Air filter",
+    "Brake service",
+    "Coolant",
+    "Transmission service",
+    "Spark plugs",
+    "General inspection",
+    "Other service"
+];
+
+const maintenanceOriginalLoad = App.loadLocalData;
+
+App.loadLocalData = function (...args) {
+    maintenanceOriginalLoad.apply(this, args);
+
+    const saved = App.loadStorage(
+        App.STORAGE.maintenance,
+        null
+    );
+
+    if (saved && Array.isArray(saved.records)) {
+        App.state.maintenance = {
+            records: saved.records,
+            odometers: saved.odometers || {}
+        };
+    }
+};
+
+App.saveMaintenance = function () {
+    return App.saveStorage(
+        App.STORAGE.maintenance,
+        App.state.maintenance
+    );
+};
+
+App.getMaintenanceRecords = function (id) {
+    return App.state.maintenance.records
+        .filter(record => record.vehicleId === id)
+        .sort((a, b) => b.date.localeCompare(a.date));
+};
+
+App.maintenanceToday = function () {
+    const now = new Date();
+
+    return [
+        now.getFullYear(),
+        String(now.getMonth() + 1).padStart(2, "0"),
+        String(now.getDate()).padStart(2, "0")
+    ].join("-");
+};
+
+App.getMaintenanceStatus = function (record) {
+    const mileage =
+        App.state.maintenance.odometers[record.vehicleId];
+
+    const today = new Date(
+        App.maintenanceToday() + "T00:00:00"
+    );
+
+    const days = record.nextDate
+        ? Math.round(
+            (new Date(record.nextDate + "T00:00:00") -
+            today) / 86400000
+          )
+        : Infinity;
+
+    const miles =
+        record.nextMileage != null &&
+        mileage != null
+            ? record.nextMileage - mileage
+            : Infinity;
+
+    if (days <= 0 || miles <= 0) {
+        return "Due";
+    }
+
+    if (days <= 30 || miles <= 500) {
+        return "Due soon";
+    }
+
+    if (record.nextDate ||
+        record.nextMileage != null) {
+        return "Scheduled";
+    }
+
+    return "No reminder";
+};
+
+App.getMaintenanceReminders = function (id) {
+    const latest = new Map();
+
+    App.getMaintenanceRecords(id).forEach(record => {
+        if (!latest.has(record.type)) {
+            latest.set(record.type, record);
+        }
+    });
+
+    return Array.from(latest.values()).filter(
+        record =>
+            record.nextDate ||
+            record.nextMileage != null
+    );
+};
+
+App.openMaintenance = function (id) {
+    const vehicle = App.state.garage.vehicles.find(
+        v => v.id === id
+    );
+
+    if (!vehicle) return;
+
+    App.$("maintenanceDialog")?.remove();
+
+    const dialog = document.createElement("div");
+
+    dialog.id = "maintenanceDialog";
+    dialog.className = "garage-remove-overlay";
+
+    const card = document.createElement("div");
+    card.className =
+        "garage-remove-card maintenance-card";
+
+    card.innerHTML = `
+        <div class="garage-store-eyebrow">
+            GASGO MAINTENANCE
+        </div>
+
+        <h2>Vehicle maintenance</h2>
+
+        <p id="maintenanceVehicleName"
+           class="muted mt-10"></p>
+
+        <div class="maintenance-section">
+            <label>Current odometer (mi)</label>
+
+            <input id="maintenanceOdometer"
+                   type="number" min="0"
+                   step="1" placeholder="Mileage">
+
+            <button id="maintenanceSaveOdometer"
+                    class="secondary full-button mt-10">
+                Update mileage
+            </button>
+        </div>
+
+        <div class="maintenance-section">
+            <h3>Maintenance reminders</h3>
+            <div id="maintenanceReminders"></div>
+        </div>
+
+        <div class="maintenance-section">
+            <h3>Service history</h3>
+            <p id="maintenanceTotal"
+               class="muted mt-10"></p>
+            <div id="maintenanceRecords"></div>
+        </div>
+
+        <button id="maintenanceAdd"
+                class="primary full-button mt-15">
+            + Add maintenance record
+        </button>
+
+        <button id="maintenanceClose"
+                class="secondary full-button mt-10">
+            Close
+        </button>
+    `;
+
+    dialog.appendChild(card);
+    document.body.appendChild(dialog);
+
+    App.$("maintenanceVehicleName").textContent =
+        App.getGarageVehicleName(vehicle);
+
+    App.$("maintenanceOdometer").value =
+        App.state.maintenance.odometers[id] ?? "";
+
+    App.$("maintenanceSaveOdometer").onclick = () => {
+        const input = App.$("maintenanceOdometer");
+        const value = Number(input.value);
+
+        if (input.value === "" ||
+            !Number.isInteger(value) ||
+            value < 0) {
+
+            App.toast("Enter a valid mileage.", "error");
+            return;
+        }
+
+        const old = App.state.maintenance.odometers[id];
+
+        App.state.maintenance.odometers[id] = value;
+
+        if (!App.saveMaintenance()) {
+            if (old === undefined) {
+                delete App.state.maintenance.odometers[id];
+            } else {
+                App.state.maintenance.odometers[id] = old;
+            }
+
+            App.toast("Unable to save mileage.", "error");
+            return;
+        }
+
+        App.renderGarageList();
+        App.openMaintenance(id);
+    };
+
+    App.$("maintenanceAdd").onclick =
+        () => App.openMaintenanceForm(id);
+
+    App.$("maintenanceClose").onclick =
+        () => dialog.remove();
+
+    const records = App.getMaintenanceRecords(id);
+
+    const total = records.reduce(
+        (sum, record) =>
+            sum + Number(record.cost || 0),
+        0
+    );
+
+    App.$("maintenanceTotal").textContent =
+        records.length + " services · " +
+        App.money(total) + " total spent";
+
+    const reminders = App.getMaintenanceReminders(id);
+    const reminderList = App.$("maintenanceReminders");
+
+    if (!reminders.length) {
+        reminderList.textContent = "No reminders set.";
+    }
+
+    reminders.forEach(record => {
+        const item = document.createElement("div");
+
+        item.className = "maintenance-record";
+
+        const title = document.createElement("strong");
+        title.textContent = record.type;
+
+        const status = document.createElement("span");
+
+        const state = App.getMaintenanceStatus(record);
+
+        status.className =
+            "maintenance-status " +
+            state.toLowerCase().replaceAll(" ", "-");
+
+        status.textContent = state;
+
+        const detail = document.createElement("p");
+        detail.className = "muted";
+
+        detail.textContent = [
+            record.nextDate
+                ? "Date: " + record.nextDate
+                : "",
+            record.nextMileage != null
+                ? "Mileage: " + record.nextMileage + " mi"
+                : ""
+        ].filter(Boolean).join(" · ");
+
+        item.append(title, status, detail);
+        reminderList.appendChild(item);
+    });
+
+    const list = App.$("maintenanceRecords");
+
+    if (!records.length) {
+        list.textContent = "No maintenance recorded yet.";
+    }
+
+    records.forEach(record => {
+        const item = document.createElement("div");
+        item.className = "maintenance-record";
+
+        const title = document.createElement("strong");
+        title.textContent = record.type;
+
+        const detail = document.createElement("p");
+        detail.className = "muted";
+
+        detail.textContent = [
+            record.date,
+            record.mileage + " mi",
+            App.money(record.cost),
+            record.workshop
+        ].filter(Boolean).join(" · ");
+
+        const notes = document.createElement("p");
+        notes.textContent = record.notes || "";
+
+        const actions = document.createElement("div");
+        actions.className = "garage-vehicle-actions";
+
+        const edit = document.createElement("button");
+        edit.className = "secondary";
+        edit.textContent = "Edit";
+
+        edit.onclick = () =>
+            App.openMaintenanceForm(id, record.id);
+
+        const remove = document.createElement("button");
+        remove.className = "garage-remove-button";
+        remove.textContent = "Remove";
+
+        remove.onclick = () =>
+            App.removeMaintenanceRecord(id, record.id);
+
+        actions.append(edit, remove);
+        item.append(title, detail, notes, actions);
+        list.appendChild(item);
+    });
+};
+
+App.openMaintenanceForm = function (id, recordId = null) {
+    App.$("maintenanceFormDialog")?.remove();
+
+    const existing =
+        App.getMaintenanceRecords(id).find(
+            r => r.id === recordId
+        );
+
+    const dialog = document.createElement("div");
+
+    dialog.id = "maintenanceFormDialog";
+    dialog.className = "garage-remove-overlay";
+    dialog.style.zIndex = "1000000";
+
+    const card = document.createElement("div");
+    card.className =
+        "garage-remove-card maintenance-card";
+
+    card.innerHTML = `
+        <h2>Maintenance record</h2>
+
+        <form id="maintenanceForm">
+
+            <label>Service type</label>
+            <select id="maintenanceType"></select>
+
+            <label>Service date</label>
+            <input id="maintenanceDate"
+                   type="date" required>
+
+            <label>Mileage (mi)</label>
+            <input id="maintenanceMileage"
+                   type="number" min="0"
+                   step="1" required>
+
+            <label>Cost ($)</label>
+            <input id="maintenanceCost"
+                   type="number" min="0"
+                   step="0.01" required>
+
+            <label>Workshop (optional)</label>
+            <input id="maintenanceWorkshop"
+                   maxlength="100">
+
+            <label>Notes (optional)</label>
+            <textarea id="maintenanceNotes"
+                      maxlength="500"></textarea>
+
+            <h3 class="mt-15">Next service reminder</h3>
+
+            <label>Next service date (optional)</label>
+            <input id="maintenanceNextDate" type="date">
+
+            <label>Next service mileage (optional)</label>
+            <input id="maintenanceNextMileage"
+                   type="number" min="0" step="1">
+
+            <button type="submit"
+                    class="primary full-button mt-15">
+                Save maintenance
+            </button>
+
+            <button type="button"
+                    id="maintenanceFormCancel"
+                    class="secondary full-button mt-10">
+                Cancel
+            </button>
+        </form>
+    `;
+
+    dialog.appendChild(card);
+    document.body.appendChild(dialog);
+
+    const types = App.$("maintenanceType");
+
+    App.MAINTENANCE_TYPES.forEach(type => {
+        types.add(new Option(type, type));
+    });
+
+    types.value = existing?.type || "Oil change";
+
+    App.$("maintenanceDate").value =
+        existing?.date || App.maintenanceToday();
+
+    App.$("maintenanceMileage").value =
+        existing?.mileage ??
+        App.state.maintenance.odometers[id] ?? "";
+
+    App.$("maintenanceCost").value =
+        existing?.cost ?? 0;
+
+    App.$("maintenanceWorkshop").value =
+        existing?.workshop || "";
+
+    App.$("maintenanceNotes").value =
+        existing?.notes || "";
+
+    App.$("maintenanceNextDate").value =
+        existing?.nextDate || "";
+
+    App.$("maintenanceNextMileage").value =
+        existing?.nextMileage ?? "";
+
+    App.$("maintenanceFormCancel").onclick =
+        () => dialog.remove();
+
+    App.$("maintenanceForm").onsubmit = event => {
+        event.preventDefault();
+
+        const value = key => App.$(key).value;
+
+        const date = value("maintenanceDate");
+        const mileage = Number(value("maintenanceMileage"));
+        const cost = Number(value("maintenanceCost"));
+
+        const nextDate = value("maintenanceNextDate");
+
+        const nextMileage =
+            value("maintenanceNextMileage") === ""
+                ? null
+                : Number(value("maintenanceNextMileage"));
+
+        if (!date ||
+            date > App.maintenanceToday() ||
+            !Number.isInteger(mileage) ||
+            mileage < 0 ||
+            !Number.isFinite(cost) ||
+            cost < 0 ||
+            (nextDate && nextDate <= date) ||
+            (nextMileage !== null &&
+                (!Number.isInteger(nextMileage) ||
+                 nextMileage <= mileage))) {
+
+            App.toast(
+                "Check your service date, mileage and reminder.",
+                "error"
+            );
+
+            return;
+        }
+
+        const record = {
+            id: existing?.id || App.createVehicleId(),
+            vehicleId: id,
+            type: value("maintenanceType"),
+            date,
+            mileage,
+            cost,
+            workshop: value("maintenanceWorkshop").trim(),
+            notes: value("maintenanceNotes").trim(),
+            nextDate,
+            nextMileage
+        };
+
+        const state = App.state.maintenance;
+        const previous = state.records;
+
+        state.records = [
+            record,
+            ...previous.filter(r => r.id !== record.id)
+        ];
+
+        if (!App.saveMaintenance()) {
+            state.records = previous;
+
+            App.toast("Unable to save service.", "error");
+            return;
+        }
+
+        dialog.remove();
+
+        App.renderGarageList();
+        App.openMaintenance(id);
+
+        App.toast("Maintenance saved.", "success");
+    };
+};
+
+App.removeMaintenanceRecord = function (id, recordId) {
+    if (App.$("maintenanceRemoveDialog")) return;
+
+    const dialog = document.createElement("div");
+
+    dialog.id = "maintenanceRemoveDialog";
+    dialog.className = "garage-remove-overlay";
+    dialog.style.zIndex = "1000000";
+
+    dialog.innerHTML = `
+        <div class="garage-remove-card">
+            <h2>Remove maintenance record?</h2>
+
+            <p class="muted mt-10">
+                This service and its reminder will be removed.
+            </p>
+
+            <button id="maintenanceConfirmRemove"
+                    class="garage-danger full-button mt-15">
+                Remove record
+            </button>
+
+            <button id="maintenanceCancelRemove"
+                    class="secondary full-button mt-10">
+                Cancel
+            </button>
+        </div>
+    `;
+
+    document.body.appendChild(dialog);
+
+    App.$("maintenanceCancelRemove").onclick =
+        () => dialog.remove();
+
+    App.$("maintenanceConfirmRemove").onclick = () => {
+        const state = App.state.maintenance;
+        const previous = state.records;
+
+        state.records = previous.filter(
+            r => r.id !== recordId || r.vehicleId !== id
+        );
+
+        if (!App.saveMaintenance()) {
+            state.records = previous;
+            App.toast("Unable to remove record.", "error");
+            return;
+        }
+
+        dialog.remove();
+
+        App.renderGarageList();
+        App.openMaintenance(id);
+    };
+};
+
+const maintenanceGarageRender = App.renderGarageList;
+
+App.renderGarageList = function (...args) {
+    maintenanceGarageRender.apply(this, args);
+
+    const panel = App.$("gasgo-garage-list");
+    if (!panel) return;
+
+    const items = panel.querySelectorAll(
+        ".garage-vehicle-item"
+    );
+
+    App.state.garage.vehicles.forEach((vehicle, index) => {
+        const item = items[index];
+        if (!item) return;
+
+        const reminders =
+            App.getMaintenanceReminders(vehicle.id);
+
+        const due = reminders.filter(
+            r => App.getMaintenanceStatus(r) === "Due"
+        ).length;
+
+        const soon = reminders.filter(
+            r => App.getMaintenanceStatus(r) === "Due soon"
+        ).length;
+
+        const button = document.createElement("button");
+
+        button.className =
+            "secondary full-button mt-10";
+
+        button.textContent = due
+            ? "Maintenance - " + due + " due"
+            : soon
+                ? "Maintenance - " + soon + " due soon"
+                : "Vehicle maintenance";
+
+        button.onclick = () =>
+            App.openMaintenance(vehicle.id);
+
+        if (due) button.style.color = "#e05252";
+
+        item.appendChild(button);
+    });
+};

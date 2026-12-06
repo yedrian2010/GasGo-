@@ -556,3 +556,72 @@ html[data-theme="light"] .garage-remove-card {
 .garage-fuel-statistics strong {
     font-size: 14px;
 }
+
+
+/* GASGO MAINTENANCE UI */
+
+.maintenance-card {
+    max-height: 85dvh;
+    overflow-y: auto;
+}
+
+.maintenance-card label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin: 14px 0 8px;
+}
+
+.maintenance-card input,
+.maintenance-card select,
+.maintenance-card textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    border-radius: 10px;
+}
+
+.maintenance-card textarea {
+    min-height: 80px;
+    resize: vertical;
+}
+
+.maintenance-section {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(128,128,128,.25);
+}
+
+.maintenance-record {
+    border: 1px solid rgba(128,128,128,.25);
+    border-radius: 12px;
+    padding: 12px;
+    margin-top: 10px;
+}
+
+.maintenance-record p {
+    font-size: 12px;
+    margin-top: 7px;
+    overflow-wrap: anywhere;
+}
+
+.maintenance-status {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 700;
+    padding: 5px 8px;
+    border-radius: 8px;
+    margin-left: 8px;
+    background: rgba(0,185,87,.12);
+    color: #00b957;
+}
+
+.maintenance-status.due-soon {
+    color: #d99a25;
+    background: rgba(217,154,37,.12);
+}
+
+.maintenance-status.due {
+    color: #e05252;
+    background: rgba(224,82,82,.12);
+}
