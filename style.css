@@ -122,9 +122,10 @@ a {
   margin: 0 auto;
 
   padding:
-    18px
-    16px
-    calc(var(--nav-height) + 35px);
+    calc(18px + env(safe-area-inset-top, 0px))
+    max(16px, env(safe-area-inset-right, 0px))
+    calc(var(--nav-height) + 35px + env(safe-area-inset-bottom, 0px))
+    max(16px, env(safe-area-inset-left, 0px));
 
   background:
     radial-gradient(
@@ -2330,8 +2331,8 @@ input[type="range"]::-moz-range-thumb {
 @media (max-width: 390px) {
 
   .app {
-    padding-left: 12px;
-    padding-right: 12px;
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
   }
 
   .range {
@@ -2394,5 +2395,38 @@ input[type="range"]::-moz-range-thumb {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+
+}
+
+
+/* GASGO COMPACT MOBILE UI */
+
+@media (max-width: 480px) {
+
+    .card {
+        padding: 14px;
+    }
+
+    .card + .card {
+        margin-top: 8px;
+    }
+
+    .range {
+        font-size: 46px;
+        margin: 6px 0 12px;
+    }
+
+    .smart-stop-header {
+        gap: 8px;
+        margin-bottom: 10px;
+    }
+
+    .smart-stop-title {
+        font-size: 18px;
+    }
+
+    .smart-stop-price {
+        font-size: 26px;
+    }
 
 }
