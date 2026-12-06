@@ -625,3 +625,83 @@ html[data-theme="light"] .garage-remove-card {
     color: #e05252;
     background: rgba(224,82,82,.12);
 }
+
+
+/* GASGO FAVORITES UI */
+
+.favorites-panel {
+    max-height: 85dvh;
+    max-width: 520px;
+    overflow-y: auto;
+}
+
+.favorites-panel select {
+    width: 100%;
+    margin-top: 12px;
+    padding: 12px;
+    border-radius: 10px;
+    font: inherit;
+}
+
+.favorite-station-item {
+    border: 1px solid rgba(128,128,128,.3);
+    border-radius: 15px;
+    padding: 14px;
+    margin-top: 12px;
+}
+
+.favorite-station-item h3 {
+    margin-bottom: 6px;
+}
+
+.favorite-price-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0,1fr));
+    gap: 6px;
+    margin: 12px 0;
+}
+
+.favorite-price-grid div {
+    background: rgba(128,128,128,.09);
+    border-radius: 10px;
+    padding: 9px 5px;
+    text-align: center;
+}
+
+.favorite-price-grid span {
+    display: block;
+    text-transform: capitalize;
+    font-size: 11px;
+}
+
+.favorite-price-grid strong {
+    display: block;
+    font-size: 13px;
+    margin-top: 5px;
+}
+
+.favorite-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 12px;
+}
+
+.favorite-actions button {
+    flex: 1;
+    font-size: 12px;
+}
+
+.favorite-remove {
+    color: #ef4444 !important;
+}
+
+.favorites-empty {
+    text-align: center;
+    padding: 30px 12px;
+}
+
+#gasgoSaveFavorite[aria-pressed="true"] {
+    color: #16a34a;
+    border-color: #16a34a;
+}

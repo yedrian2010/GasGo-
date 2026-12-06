@@ -10670,3 +10670,333 @@ App.renderGarageList = function (...args) {
         item.appendChild(button);
     });
 };
+
+
+/* GASGO FAVORITES V2 */
+
+App.isFavoriteStation = function(id) {
+    return App.state.favorites.some(
+        favorite => String(favorite) === String(id)
+    );
+};
+
+App.toggleFavoriteStation = function(station) {
+    if (!station || station.demo) return;
+
+    const previous = [...App.state.favorites];
+    const exists = App.isFavoriteStation(station.id);
+
+    App.state.favorites = exists
+        ? previous.filter(id => String(id) !== String(station.id))
+        : [...previous, station.id];
+
+    if (!App.saveStorage(
+        App.STORAGE.favorites,
+        App.state.favorites
+    )) {
+        App.state.favorites = previous;
+        App.toast("Unable to save favorites.", "error");
+        return;
+    }
+
+    App.renderStationSheet();
+    App.renderFavoritesButton();
+
+    if (App.$("gasgoFavoritesDialog")) {
+        App.openFavoriteStations();
+    }
+
+    App.toast(
+        exists ? "Removed from favorites" : "Station saved",
+        "success"
+    );
+};
+
+App.renderFavoritesButton = function() {
+    const screen = App.$("screen-stations");
+    if (!screen) return;
+
+    let button = App.$("gasgoFavoritesButton");
+
+    if (!button) {
+        button = document.createElement("button");
+        button.id = "gasgoFavoritesButton";
+        button.className = "secondary full-button mt-10";
+        button.onclick = () => App.openFavoriteStations();
+
+        const header = screen.querySelector("header");
+
+        if (header) header.after(button);
+        else screen.prepend(button);
+    }
+
+    button.textContent =
+        "Favorites (" + App.state.favorites.length + ")";
+};
+
+App.favoriteSort = "saved";
+
+App.openFavoriteStations = function() {
+    App.$("gasgoFavoritesDialog")?.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "gasgoFavoritesDialog";
+    overlay.className = "garage-remove-overlay";
+
+    const panel = document.createElement("div");
+    panel.className = "garage-remove-card favorites-panel";
+
+    panel.innerHTML = `
+        <h2>Favorite Stations</h2>
+        <p class="muted mt-10">
+            Your saved fuel stations and EV chargers.
+        </p>
+
+        <select id="gasgoFavoriteSort">
+            <option value="saved">Recently saved</option>
+            <option value="cheap">Lowest fuel price</option>
+            <option value="closest">Closest location</option>
+        </select>
+
+        <p class="muted mt-10">
+            Fuel prices are estimates. Distances are
+            straight-line estimates when location is available.
+        </p>
+
+        <div id="gasgoFavoriteList"></div>
+
+        <button id="gasgoCloseFavorites"
+            class="secondary full-button mt-15">
+            Close
+        </button>
+    `;
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+
+    App.$("gasgoCloseFavorites").onclick =
+        () => overlay.remove();
+
+    const sort = App.$("gasgoFavoriteSort");
+    sort.value = App.favoriteSort;
+
+    sort.onchange = () => {
+        App.favoriteSort = sort.value;
+        App.openFavoriteStations();
+    };
+
+    const catalog = new Map(
+        App.state.stations.map(s => [String(s.id), s])
+    );
+
+    let favorites = [...App.state.favorites]
+        .reverse()
+        .map(id => ({
+            id,
+            station: catalog.get(String(id))
+        }));
+
+    if (App.favoriteSort === "cheap") {
+        favorites.sort((a,b) =>
+            GasGoData.getPriceForFuel(
+                a.station || {}, App.state.selectedFuel
+            ) -
+            GasGoData.getPriceForFuel(
+                b.station || {}, App.state.selectedFuel
+            )
+        );
+    }
+
+    if (
+        App.favoriteSort === "closest" &&
+        App.state.userLocation
+    ) {
+        favorites.sort((a,b) =>
+            (a.station
+                ? App.getStationDistance(a.station)
+                : Infinity) -
+            (b.station
+                ? App.getStationDistance(b.station)
+                : Infinity)
+        );
+    }
+
+    const list = App.$("gasgoFavoriteList");
+
+    if (!favorites.length) {
+        list.innerHTML = `
+            <div class="favorites-empty">
+                <h3>No saved stations</h3>
+                <p class="muted">
+                    Select a location on the map
+                    and save it to your favorites.
+                </p>
+            </div>
+        `;
+        return;
+    }
+
+    favorites.forEach(({id, station}) => {
+        const item = document.createElement("article");
+        item.className = "favorite-station-item";
+
+        const name = document.createElement("h3");
+        name.textContent = station
+            ? station.name
+            : "Unavailable location";
+
+        item.appendChild(name);
+
+        const info = document.createElement("p");
+        info.className = "muted";
+
+        if (station) {
+            const distance = App.getStationDistance(station);
+
+            info.textContent = [
+                station.brand,
+                station.municipality,
+                distance !== null
+                    ? App.formatDistance(distance)
+                    : ""
+            ].filter(Boolean).join(" • ");
+        } else {
+            info.textContent =
+                "Not found in the current catalog.";
+        }
+
+        item.appendChild(info);
+
+        if (station?.type === "fuel") {
+            const prices = document.createElement("div");
+            prices.className = "favorite-price-grid";
+
+            ["regular", "premium", "diesel"].forEach(fuel => {
+                const cell = document.createElement("div");
+                const label = document.createElement("span");
+                label.textContent = fuel;
+
+                const price = document.createElement("strong");
+                const value = GasGoData.getPriceForFuel(
+                    station, fuel
+                );
+
+                price.textContent = Number.isFinite(value)
+                    ? App.money(value) + "/L"
+                    : "N/A";
+
+                cell.append(label, price);
+                prices.appendChild(cell);
+            });
+
+            item.appendChild(prices);
+        }
+
+        if (station?.type === "ev") {
+            const ev = document.createElement("p");
+            ev.textContent = "EV charging location";
+            item.appendChild(ev);
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "favorite-actions";
+
+        if (station) {
+            const view = document.createElement("button");
+            view.className = "secondary";
+            view.textContent = "View";
+            view.onclick = () => {
+                overlay.remove();
+                App.state.selectedStation = station;
+                App.showScreen("stations");
+                App.renderStationSheet();
+                App.state.map?.setView(
+                    [station.lat, station.lon], 15
+                );
+                App.$("stationSheet")?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "nearest"
+                });
+            };
+
+            const directions = document.createElement("button");
+            directions.className = "primary";
+            directions.textContent = "Directions";
+            directions.onclick = () => {
+                window.open(
+                    GasGoData.getGoogleMapsURL(station),
+                    "_blank",
+                    "noopener,noreferrer"
+                );
+            };
+
+            actions.append(view, directions);
+        }
+
+        const remove = document.createElement("button");
+        remove.className = "secondary favorite-remove";
+        remove.textContent = "Remove";
+        remove.onclick = () => {
+            App.toggleFavoriteStation(station || {id});
+        };
+
+        actions.appendChild(remove);
+        item.appendChild(actions);
+        list.appendChild(item);
+    });
+};
+
+const favoritesOriginalScreen = App.showScreen;
+
+App.showScreen = function(...args) {
+    const result = favoritesOriginalScreen.apply(this, args);
+    App.renderFavoritesButton();
+    return result;
+};
+
+
+/* GASGO FAVORITE CONTROL V1 */
+
+App.updateFavoriteControl = function() {
+    const button = document.getElementById(
+        "gasgoFavoriteControl"
+    );
+
+    if (!button) return;
+
+    const station = App.state.selectedStation;
+
+    button.disabled = !station;
+
+    if (!station) {
+        button.textContent = "Select a station to save";
+        return;
+    }
+
+    const saved = App.isFavoriteStation(station.id);
+
+    button.textContent = saved
+        ? "★ Remove " + station.name + " from favorites"
+        : "☆ Save " + station.name + " to favorites";
+
+    button.setAttribute("aria-pressed", String(saved));
+
+    button.onclick = function() {
+        App.toggleFavoriteStation(station);
+        App.updateFavoriteControl();
+    };
+};
+
+const favoriteControlSheet = App.renderStationSheet;
+
+App.renderStationSheet = function(...args) {
+    try {
+        return favoriteControlSheet.apply(this, args);
+    } finally {
+        App.updateFavoriteControl();
+    }
+};
+
+document.addEventListener("DOMContentLoaded", function() {
+    App.updateFavoriteControl();
+});
