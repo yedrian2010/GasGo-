@@ -13653,3 +13653,833 @@ App.renderHomeVehicle = function(...args) {
 document.addEventListener("DOMContentLoaded", () => {
     App.updateEmergencyBanner();
 });
+
+
+/* GASGO EV LOCATOR V1 */
+
+App.EV_CONNECTORS = {
+    type1: "J1772 / Type 1",
+    type1_combo: "CCS1",
+    type2: "Type 2",
+    type2_combo: "CCS2",
+    chademo: "CHAdeMO",
+    nacs: "NACS",
+    tesla: "Tesla",
+    tesla_supercharger: "Tesla Supercharger",
+    tesla_destination: "Tesla Destination",
+    schuko: "Schuko",
+    nema_5_15: "NEMA 5-15",
+    nema_14_50: "NEMA 14-50",
+    gb_t: "GB/T"
+};
+
+App.getEVConnectorLabel = function(key) {
+    return App.EV_CONNECTORS[key]
+        || key.replaceAll("_", " ").toUpperCase();
+};
+
+App.getEVPower = function(value) {
+    if (value === undefined || value === null) {
+        return null;
+    }
+
+    const values = String(value)
+        .split(";")
+        .map(part => {
+            const match = part.trim().match(
+                /^(\d+(?:[.,]\d+)?)\s*(kW|W|MW)$/i
+            );
+
+            if (!match) return null;
+
+            let power = Number(
+                match[1].replace(",", ".")
+            );
+
+            const unit = match[2].toLowerCase();
+
+            if (unit === "w") power /= 1000;
+            if (unit === "mw") power *= 1000;
+
+            return power > 0 ? power : null;
+        })
+        .filter(value => Number.isFinite(value));
+
+    return values.length ? Math.max(...values) : null;
+};
+
+App.getEVStationDetails = function(station) {
+    const tags = station.tags || {};
+    const connectors = [];
+
+    Object.entries(tags).forEach(([key,value]) => {
+        const match = key.match(/^socket:([^:]+)$/);
+
+        if (!match) return;
+
+        const normalized = String(value)
+            .trim().toLowerCase();
+
+        if (!["yes","true"].includes(normalized)
+            && !/^[1-9]\d*$/.test(normalized)) {
+            return;
+        }
+
+        const connector = match[1];
+
+        connectors.push({
+            key: connector,
+            label: App.getEVConnectorLabel(connector),
+            count: /^\d+$/.test(normalized)
+                ? Number(normalized)
+                : null,
+            power: App.getEVPower(
+                tags[key + ":output"]
+            )
+        });
+    });
+
+    const powers = connectors
+        .map(connector => connector.power)
+        .filter(Number.isFinite);
+
+    const stationPower = App.getEVPower(
+        tags["charging_station:output"]
+        || tags["output"]
+    );
+
+    return {
+        operator: tags.operator || "Unknown",
+        network: tags.network || "Unknown",
+        capacity: tags.capacity || "Unknown",
+        openingHours: tags.opening_hours || "Unknown",
+        access: tags.access || "Unknown",
+        fee: tags.fee || "Unknown",
+        connectors,
+        stationPower,
+        maxConnectorPower: powers.length
+            ? Math.max(...powers)
+            : null
+    };
+};
+
+App.getEVLocatorStations = function() {
+    return (App.state.stations || []).filter(station =>
+        station.type === "ev"
+        && !station.demo
+        && Number.isFinite(station.lat)
+        && Number.isFinite(station.lon)
+    );
+};
+
+App.openEVChargingLocator = function() {
+    App.$("gasgoEVLocatorDialog")?.remove();
+
+    const overlay = document.createElement("div");
+    overlay.id = "gasgoEVLocatorDialog";
+    overlay.className = "garage-remove-overlay";
+
+    const panel = document.createElement("div");
+    panel.className =
+        "garage-remove-card ev-locator-panel";
+
+    panel.innerHTML = `
+        <div class="ev-locator-heading">
+            <span class="ev-locator-eyebrow">
+                GASGO ELECTRIC
+            </span>
+            <h2>EV Charging Locator</h2>
+            <p class="muted">
+                Find mapped charging stations in Puerto Rico.
+            </p>
+        </div>
+
+        <div id="evLocatorVehicle"></div>
+
+        <div class="ev-locator-notice">
+            Station information comes from OpenStreetMap.
+            Charger availability and operating status
+            are not verified in real time.
+        </div>
+
+        <button id="evLocatorGPS"
+            class="primary full-button mt-10">
+            Use current location
+        </button>
+
+        <p id="evLocatorGPSStatus"
+            class="muted mt-10"></p>
+
+        <label>Search stations</label>
+
+        <input id="evLocatorSearch"
+            type="search"
+            placeholder="Station, operator or municipality">
+
+        <label>Connector type</label>
+
+        <select id="evLocatorConnector">
+            <option value="all">All connectors</option>
+            <option value="unknown">
+                Unknown connector
+            </option>
+        </select>
+
+        <label>Reported connector power</label>
+
+        <select id="evLocatorPower">
+            <option value="all">Any power</option>
+            <option value="22">22 kW or higher</option>
+            <option value="50">50 kW or higher</option>
+            <option value="150">150 kW or higher</option>
+            <option value="unknown">Unknown power</option>
+        </select>
+
+        <label>Sort by</label>
+
+        <select id="evLocatorSort">
+            <option value="closest">Closest</option>
+            <option value="power">Highest reported power</option>
+            <option value="name">Station name</option>
+        </select>
+
+        <button id="evLocatorReset"
+            class="secondary full-button mt-10">
+            Reset filters
+        </button>
+
+        <p id="evLocatorCount"
+            class="muted mt-15"></p>
+
+        <div id="evLocatorResults"></div>
+
+        <button id="evLocatorClose"
+            class="secondary full-button mt-15">
+            Close
+        </button>
+    `;
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+
+    const vehicle = App.state.vehicle;
+    const vehicleBox = App.$("evLocatorVehicle");
+
+    const electric = App.hasVehicle()
+        && vehicle.powertrain === "Electric";
+
+    const pluginHybrid = App.hasVehicle()
+        && /plug.in|phev/i.test(
+            vehicle.powertrain || ""
+        );
+
+    const compatibleVehicle = electric || pluginHybrid;
+
+    if (compatibleVehicle) {
+        const card = document.createElement("div");
+
+        card.className = "ev-vehicle-summary";
+
+        const title = document.createElement("h3");
+
+        title.textContent = [
+            vehicle.year,
+            vehicle.make,
+            vehicle.model
+        ].filter(Boolean).join(" ");
+
+        const level = document.createElement("p");
+
+        level.textContent =
+            "Battery level: "
+            + Math.round(Number(vehicle.level) || 0)
+            + "%";
+
+        const range = document.createElement("p");
+
+        range.textContent =
+            "Estimated range: "
+            + Math.round(
+                Math.max(0,Number(App.getVehicleRange()) || 0)
+            )
+            + " mi";
+
+        card.append(title,level,range);
+        vehicleBox.appendChild(card);
+    }
+
+    let location = null;
+
+    const search = App.$("evLocatorSearch");
+    const connector = App.$("evLocatorConnector");
+    const power = App.$("evLocatorPower");
+    const sort = App.$("evLocatorSort");
+    const status = App.$("evLocatorGPSStatus");
+
+    const keys = new Set();
+
+    App.getEVLocatorStations().forEach(station => {
+        App.getEVStationDetails(station)
+            .connectors.forEach(item =>
+                keys.add(item.key)
+            );
+    });
+
+    [...keys].sort().forEach(key => {
+        const option = document.createElement("option");
+
+        option.value = key;
+        option.textContent =
+            App.getEVConnectorLabel(key);
+
+        connector.appendChild(option);
+    });
+
+    function render() {
+        if (!overlay.isConnected) return;
+
+        const results = App.$("evLocatorResults");
+        results.replaceChildren();
+
+        const catalog = App.getEVLocatorStations();
+
+        const query = search.value
+            .trim().toLowerCase();
+
+        let stations = catalog.map(station => ({
+            station,
+            details: App.getEVStationDetails(station),
+            distance: location
+                ? GasGoData.distanceMiles(
+                    location.lat,
+                    location.lon,
+                    station.lat,
+                    station.lon
+                )
+                : null
+        }));
+
+        stations = stations.filter(item => {
+            const {station,details} = item;
+
+            const searchable = [
+                station.name,
+                station.brand,
+                station.municipality,
+                details.operator,
+                details.network
+            ].filter(Boolean).join(" ").toLowerCase();
+
+            if (query && !searchable.includes(query)) {
+                return false;
+            }
+
+            if (connector.value === "unknown"
+                && details.connectors.length) {
+                return false;
+            }
+
+            if (!["all","unknown"].includes(connector.value)
+                && !details.connectors.some(c =>
+                    c.key === connector.value
+                )) {
+                return false;
+            }
+
+            const matchingConnectors =
+                ["all","unknown"].includes(connector.value)
+                    ? details.connectors
+                    : details.connectors.filter(c =>
+                        c.key === connector.value
+                    );
+
+            const knownPowers = matchingConnectors
+                .map(c => c.power)
+                .filter(Number.isFinite);
+
+            item.filterPower = knownPowers.length
+                ? Math.max(...knownPowers)
+                : null;
+
+            if (power.value === "unknown"
+                && item.filterPower !== null) {
+                return false;
+            }
+
+            if (!["all","unknown"].includes(power.value)
+                && (
+                    item.filterPower === null
+                    || item.filterPower < Number(power.value)
+                )) {
+                return false;
+            }
+
+            return true;
+        });
+
+        stations.sort((a,b) => {
+            if (sort.value === "closest" && location) {
+                return a.distance - b.distance;
+            }
+
+            if (sort.value === "power") {
+                return (b.filterPower ?? -1)
+                    - (a.filterPower ?? -1);
+            }
+
+            return String(a.station.name).localeCompare(
+                String(b.station.name)
+            );
+        });
+
+        App.$("evLocatorCount").textContent =
+            stations.length + " of "
+            + catalog.length + " mapped charging stations"
+            + (
+                sort.value === "closest" && !location
+                    ? " - Enable location to sort by distance."
+                    : ""
+            );
+
+        if (!stations.length) {
+            results.innerHTML = `
+                <div class="history-empty">
+                    No matching charging stations.
+                    Try changing your filters.
+                </div>
+            `;
+            return;
+        }
+
+        stations.forEach(item => {
+            const {station,details,distance} = item;
+
+            const card = document.createElement("article");
+            card.className = "ev-locator-station";
+
+            const title = document.createElement("h3");
+            title.textContent = station.name;
+
+            const place = document.createElement("p");
+            place.className = "muted";
+            place.textContent =
+                station.municipality || "Puerto Rico";
+
+            const distanceLabel =
+                document.createElement("strong");
+
+            distanceLabel.className =
+                "ev-locator-distance";
+
+            distanceLabel.textContent =
+                Number.isFinite(distance)
+                    ? distance.toFixed(2)
+                        + " mi (straight line)"
+                    : "Distance unavailable";
+
+            card.append(title,place,distanceLabel);
+
+            const grid = document.createElement("div");
+
+            grid.className = "ev-locator-info-grid";
+
+            [
+                ["Operator",details.operator],
+                ["Network",details.network],
+                ["Capacity",details.capacity],
+                ["Access",details.access],
+                [
+                    "Max connector power",
+                    details.maxConnectorPower === null
+                        ? "Unknown"
+                        : details.maxConnectorPower + " kW"
+                ],
+                [
+                    "Station output (reported)",
+                    details.stationPower === null
+                        ? "Unknown"
+                        : details.stationPower + " kW"
+                ],
+                [
+                    "Charging fee",
+                    details.fee === "yes"
+                        ? "Paid"
+                        : details.fee === "no"
+                            ? "Free (reported)"
+                            : details.fee
+                ],
+                ["Opening hours",details.openingHours]
+            ].forEach(([label,value]) => {
+                const cell = document.createElement("div");
+                const name = document.createElement("span");
+                const info = document.createElement("strong");
+
+                name.textContent = label;
+                info.textContent = value;
+
+                cell.append(name,info);
+                grid.appendChild(cell);
+            });
+
+            card.appendChild(grid);
+
+            const connectorTitle =
+                document.createElement("h4");
+
+            connectorTitle.textContent = "Connectors";
+
+            card.appendChild(connectorTitle);
+
+            const connectorList =
+                document.createElement("div");
+
+            connectorList.className =
+                "ev-locator-connectors";
+
+            if (!details.connectors.length) {
+                const unknown =
+                    document.createElement("span");
+
+                unknown.textContent = "Unknown";
+                connectorList.appendChild(unknown);
+            }
+
+            details.connectors.forEach(item => {
+                const chip = document.createElement("span");
+
+                chip.textContent = item.label
+                    + (item.count !== null
+                        ? " x" + item.count : "")
+                    + (item.power !== null
+                        ? " - " + item.power + " kW"
+                        : "");
+
+                connectorList.appendChild(chip);
+            });
+
+            card.appendChild(connectorList);
+
+            const compatibility =
+                document.createElement("p");
+
+            compatibility.className = "ev-locator-notice";
+
+            compatibility.textContent =
+                "Vehicle compatibility and charger availability "
+                + "not confirmed. Check the connector and "
+                + "charging requirements before traveling.";
+
+            card.appendChild(compatibility);
+
+            const estimate = document.createElement("button");
+
+            estimate.className =
+                "secondary full-button mt-10";
+
+            estimate.textContent =
+                "Estimate charging time";
+
+            estimate.onclick = () =>
+                App.openEVChargingCalculator(station);
+
+            const directions =
+                document.createElement("button");
+
+            directions.className =
+                "primary full-button mt-10";
+
+            directions.textContent = "Get directions";
+
+            directions.onclick = () => {
+                window.open(
+                    GasGoData.getGoogleMapsURL(station),
+                    "_blank",
+                    "noopener,noreferrer"
+                );
+            };
+
+            card.append(estimate,directions);
+            results.appendChild(card);
+        });
+    }
+
+    search.oninput = render;
+    connector.onchange = render;
+    power.onchange = render;
+    sort.onchange = render;
+
+    App.$("evLocatorReset").onclick = () => {
+        search.value = "";
+        connector.value = "all";
+        power.value = "all";
+        sort.value = "closest";
+
+        render();
+    };
+
+    const gps = App.$("evLocatorGPS");
+
+    gps.onclick = () => {
+        if (!navigator.geolocation) {
+            status.textContent =
+                "Location is not supported.";
+            return;
+        }
+
+        gps.disabled = true;
+        status.textContent = "Finding your location...";
+
+        navigator.geolocation.getCurrentPosition(
+            position => {
+                if (!overlay.isConnected) return;
+
+                location = {
+                    lat: position.coords.latitude,
+                    lon: position.coords.longitude
+                };
+
+                gps.disabled = false;
+
+                status.textContent =
+                    "Location acquired. Distances are "
+                    + "straight-line estimates.";
+
+                render();
+            },
+            error => {
+                if (!overlay.isConnected) return;
+
+                gps.disabled = false;
+
+                status.textContent = error.code === 1
+                    ? "Location permission denied."
+                    : "Location unavailable. Try again.";
+            },
+            {
+                enableHighAccuracy: true,
+                timeout: 15000,
+                maximumAge: 0
+            }
+        );
+    };
+
+    App.$("evLocatorClose").onclick =
+        () => overlay.remove();
+
+    render();
+};
+
+App.openEVChargingCalculator = function(station) {
+    App.$("gasgoEVCalculator")?.remove();
+
+    const overlay = document.createElement("div");
+
+    overlay.id = "gasgoEVCalculator";
+    overlay.className = "garage-remove-overlay";
+    overlay.style.zIndex = "1000000";
+
+    const panel = document.createElement("div");
+
+    panel.className =
+        "garage-remove-card ev-locator-panel";
+
+    panel.innerHTML = `
+        <h2>Charging Time Estimate</h2>
+        <h3 id="evCalculatorStation"></h3>
+
+        <label>Usable battery capacity (kWh)</label>
+
+        <input id="evCalcBattery"
+            type="number" min="1" max="300"
+            step="0.1" placeholder="60">
+
+        <label>Current battery level (%)</label>
+
+        <input id="evCalcCurrent"
+            type="number" min="0" max="100"
+            step="1" placeholder="20">
+
+        <label>Target battery level (%)</label>
+
+        <input id="evCalcTarget"
+            type="number" min="1" max="100"
+            step="1" value="80">
+
+        <label>Effective charging power (kW)</label>
+
+        <input id="evCalcPower"
+            type="number" min="0.1" max="1000"
+            step="0.1" placeholder="50">
+
+        <div class="ev-locator-notice">
+            Enter an effective average charging power
+            supported by both your vehicle and charger.
+            Maximum advertised power is not necessarily
+            sustained throughout a charging session.
+        </div>
+
+        <button id="evCalcCalculate"
+            class="primary full-button mt-15">
+            Calculate
+        </button>
+
+        <div id="evCalcResult"></div>
+
+        <button id="evCalcClose"
+            class="secondary full-button mt-10">
+            Close
+        </button>
+    `;
+
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+
+    App.$("evCalculatorStation").textContent =
+        station.name;
+
+    const vehicle = App.state.vehicle;
+
+    if (App.hasVehicle()
+        && vehicle.powertrain === "Electric") {
+
+        const battery = Number(
+            vehicle.batteryKWh
+            || vehicle.batteryCapacity
+        );
+
+        if (Number.isFinite(battery) && battery > 0) {
+            App.$("evCalcBattery").value = battery;
+        }
+
+        const level = Number(vehicle.level);
+
+        if (Number.isFinite(level)) {
+            App.$("evCalcCurrent").value = level;
+        }
+    }
+
+    App.$("evCalcCalculate").onclick = () => {
+        const inputs = [
+            App.$("evCalcBattery"),
+            App.$("evCalcCurrent"),
+            App.$("evCalcTarget"),
+            App.$("evCalcPower")
+        ];
+
+        const result = App.$("evCalcResult");
+
+        result.replaceChildren();
+
+        if (inputs.some(input =>
+            !input.value.trim()
+            || !input.checkValidity()
+        )) {
+            result.textContent =
+                "Enter valid values in all fields.";
+            return;
+        }
+
+        const [battery,current,target,power] =
+            inputs.map(input => Number(input.value));
+
+        if (target <= current) {
+            result.textContent =
+                "Target must be above the current level.";
+            return;
+        }
+
+        const energy =
+            battery * (target-current) / 100;
+
+        const minutes = Math.ceil(
+            energy / power * 60
+        );
+
+        const hours = Math.floor(minutes / 60);
+        const remaining = minutes % 60;
+
+        result.className = "ev-calculator-result";
+
+        const title = document.createElement("strong");
+
+        title.textContent =
+            (hours ? hours + " h " : "")
+            + remaining + " min";
+
+        const amount = document.createElement("p");
+
+        amount.textContent =
+            energy.toFixed(1)
+            + " kWh added to battery";
+
+        const notice = document.createElement("p");
+
+        notice.className = "muted";
+
+        notice.textContent =
+            "Theoretical estimate only. Actual charging "
+            + "time depends on charging losses, battery "
+            + "temperature and charging behavior.";
+
+        result.append(title,amount,notice);
+    };
+
+    App.$("evCalcClose").onclick =
+        () => overlay.remove();
+};
+
+App.ensureEVLocatorAccess = function() {
+    const screen = App.$("screen-stations");
+
+    if (!screen) return;
+
+    let button = App.$("gasgoEVLocatorButton");
+
+    if (!button) {
+        button = document.createElement("button");
+        button.id = "gasgoEVLocatorButton";
+        button.className = "gasgo-ev-access";
+
+        const emergency = App.$("gasgoEmergencyManual");
+        const header = screen.querySelector("header");
+
+        if (emergency && screen.contains(emergency)) {
+            emergency.after(button);
+        } else if (header) {
+            header.after(button);
+        } else {
+            screen.prepend(button);
+        }
+    }
+
+    button.textContent =
+        "EV Charging Locator ("
+        + App.getEVLocatorStations().length + ")";
+
+    button.onclick = () =>
+        App.openEVChargingLocator();
+};
+
+const evLocatorOriginalScreen = App.showScreen;
+
+App.showScreen = function(...args) {
+    try {
+        return evLocatorOriginalScreen.apply(this,args);
+    } finally {
+        App.ensureEVLocatorAccess();
+    }
+};
+
+const evLocatorOriginalLoad = App.loadStations;
+
+App.loadStations = async function(...args) {
+    try {
+        return await evLocatorOriginalLoad.apply(this,args);
+    } finally {
+        App.ensureEVLocatorAccess();
+    }
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+    App.ensureEVLocatorAccess();
+});

@@ -1251,3 +1251,137 @@ html[data-theme="light"] .garage-remove-card {
     font-size: 18px;
     font-weight: 700;
 }
+
+
+/* GASGO EV LOCATOR UI */
+
+.gasgo-ev-access {
+    display: block !important;
+    width: 100%;
+    min-height: 46px;
+    margin: 10px 0;
+    padding: 12px;
+    border: 0;
+    border-radius: 12px;
+    background: #166534 !important;
+    color: #fff !important;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ev-locator-panel {
+    max-width: 560px;
+    max-height: 85dvh;
+    overflow-y: auto;
+}
+
+.ev-locator-heading {
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(128,128,128,.2);
+}
+
+.ev-locator-eyebrow {
+    color: #22c55e;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}
+
+.ev-locator-panel label {
+    display: block;
+    margin: 14px 0 6px;
+    font-size: 13px;
+}
+
+.ev-locator-panel input,
+.ev-locator-panel select {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px;
+    border-radius: 10px;
+    font: inherit;
+}
+
+.ev-vehicle-summary {
+    margin-top: 12px;
+    padding: 14px;
+    border: 1px solid rgba(34,197,94,.35);
+    border-radius: 12px;
+    background: rgba(34,197,94,.07);
+}
+
+.ev-locator-notice {
+    margin-top: 12px;
+    padding: 12px;
+    border-radius: 10px;
+    background: rgba(234,179,8,.10);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.ev-locator-station {
+    margin-top: 14px;
+    padding: 16px;
+    border: 1px solid rgba(128,128,128,.3);
+    border-radius: 16px;
+}
+
+.ev-locator-distance {
+    display: block;
+    margin-top: 10px;
+    font-size: 15px;
+}
+
+.ev-locator-info-grid {
+    display: grid;
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 8px;
+    margin: 14px 0;
+}
+
+.ev-locator-info-grid div {
+    padding: 10px;
+    border-radius: 10px;
+    background: rgba(128,128,128,.09);
+    overflow-wrap: anywhere;
+}
+
+.ev-locator-info-grid span {
+    display: block;
+    font-size: 11px;
+    opacity: .7;
+}
+
+.ev-locator-info-grid strong {
+    display: block;
+    margin-top: 5px;
+    font-size: 13px;
+}
+
+.ev-locator-connectors {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.ev-locator-connectors span {
+    padding: 7px 10px;
+    border: 1px solid rgba(34,197,94,.3);
+    border-radius: 20px;
+    font-size: 12px;
+}
+
+.ev-calculator-result {
+    margin-top: 14px;
+    padding: 16px;
+    border-radius: 12px;
+    background: rgba(34,197,94,.08);
+}
+
+.ev-calculator-result strong {
+    display: block;
+    font-size: 32px;
+    margin-bottom: 8px;
+}
