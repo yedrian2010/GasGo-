@@ -510,3 +510,49 @@ html[data-theme="light"] .garage-remove-card {
 .garage-store-package p {
     font-size: 13px;
 }
+
+
+/* GARAGE FUEL HISTORY UI */
+
+#garageDashboardFilter {
+    margin-bottom: 14px;
+}
+
+.garage-dashboard-select {
+    width: 100%;
+    margin-top: 14px;
+    padding: 12px;
+    border-radius: 12px;
+}
+
+.garage-log-vehicle {
+    color: #00b957;
+    font-size: 11px;
+    font-weight: 600;
+    margin-top: 6px;
+}
+
+.garage-fuel-statistics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.garage-fuel-statistics > div {
+    border: 1px solid rgba(128,128,128,.25);
+    border-radius: 10px;
+    padding: 10px 6px;
+    text-align: center;
+}
+
+.garage-fuel-statistics span {
+    display: block;
+    font-size: 10px;
+    opacity: .7;
+    margin-bottom: 6px;
+}
+
+.garage-fuel-statistics strong {
+    font-size: 14px;
+}

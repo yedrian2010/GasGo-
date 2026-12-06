@@ -7508,6 +7508,15 @@ App.saveFuelLog = function () {
 
   App.state.fuelLogs.unshift({
 
+    vehicleId: App.state.garage.activeVehicleId,
+
+    vehicleName: [
+      App.state.vehicle.year,
+      App.state.vehicle.make,
+      App.state.vehicle.model
+    ].filter(Boolean).join(" "),
+
+
     id:
       "log-" +
       Date.now(),
@@ -9740,4 +9749,315 @@ App.renderGarageList = function (...args) {
         App.state.garage.vehicles.length +
         "/" + App.getGarageCapacity() +
         " spaces used. Additional spaces from $4.99.";
+};
+
+
+/* GASGO INDIVIDUAL FUEL HISTORY V1 */
+
+App.state.dashboardVehicleFilter = "all";
+
+App.getGarageVehicleName = function (vehicle) {
+    if (!vehicle) return "Unknown vehicle";
+
+    return vehicle.customization?.nickname ||
+        [vehicle.year, vehicle.make, vehicle.model]
+            .filter(Boolean).join(" ");
+};
+
+App.getFilteredFuelLogs = function () {
+    const filter = App.state.dashboardVehicleFilter;
+    const logs = App.state.fuelLogs;
+
+    if (filter === "all") return logs;
+
+    if (filter === "unassigned") {
+        return logs.filter(log => !log.vehicleId);
+    }
+
+    return logs.filter(
+        log => log.vehicleId === filter
+    );
+};
+
+App.getVehicleFuelStatistics = function (id) {
+    const logs = App.state.fuelLogs.filter(
+        log => log.vehicleId === id
+    );
+
+    const spent = logs.reduce(
+        (sum, log) => sum + Number(log.total || 0),
+        0
+    );
+
+    const liters = logs.reduce(
+        (sum, log) => sum + Number(log.liters || 0),
+        0
+    );
+
+    return {
+        spent,
+        liters,
+        fillUps: logs.length,
+        averagePrice: liters > 0 ? spent / liters : 0
+    };
+};
+
+App.renderDashboardVehicleFilter = function () {
+    const spent = App.$("dashSpent");
+    if (!spent) return;
+
+    const screen = spent.closest(".screen") ||
+        spent.closest('[id^="screen-"]');
+
+    if (!screen) return;
+
+    let panel = App.$("garageDashboardFilter");
+
+    if (!panel) {
+        panel = document.createElement("article");
+        panel.id = "garageDashboardFilter";
+        panel.className = "card";
+
+        panel.innerHTML = `
+            <h3>Vehicle statistics</h3>
+
+            <p class="muted mt-10">
+                Choose which vehicle expenses to display.
+            </p>
+
+            <select id="dashboardVehicleSelect"
+                    class="garage-dashboard-select">
+            </select>
+
+            <p id="dashboardVehicleNotice"
+               class="muted mt-10"></p>
+        `;
+
+        const header = screen.querySelector("header");
+
+        if (header) {
+            header.after(panel);
+        } else {
+            screen.prepend(panel);
+        }
+    }
+
+    const select = App.$("dashboardVehicleSelect");
+
+    select.replaceChildren();
+
+    select.add(new Option("All vehicles", "all"));
+
+    const garage = App.state.garage;
+
+    garage.vehicles.forEach(vehicle => {
+        select.add(new Option(
+            App.getGarageVehicleName(vehicle),
+            vehicle.id
+        ));
+    });
+
+    const knownIds = new Set(
+        garage.vehicles.map(v => v.id)
+    );
+
+    const archived = new Map();
+
+    App.state.fuelLogs.forEach(log => {
+        if (log.vehicleId && !knownIds.has(log.vehicleId)) {
+            archived.set(
+                log.vehicleId,
+                log.vehicleName || "Previous vehicle"
+            );
+        }
+    });
+
+    archived.forEach((name, id) => {
+        select.add(new Option(
+            name + " (removed)",
+            id
+        ));
+    });
+
+    if (App.state.fuelLogs.some(log => !log.vehicleId)) {
+        select.add(new Option(
+            "Unassigned history",
+            "unassigned"
+        ));
+    }
+
+    const valid = Array.from(select.options).some(
+        option =>
+            option.value === App.state.dashboardVehicleFilter
+    );
+
+    if (!valid) {
+        App.state.dashboardVehicleFilter = "all";
+    }
+
+    select.value = App.state.dashboardVehicleFilter;
+
+    select.onchange = () => {
+        App.state.dashboardVehicleFilter = select.value;
+        App.renderDashboard();
+    };
+
+    const active = garage.vehicles.find(
+        v => v.id === garage.activeVehicleId
+    );
+
+    App.$("dashboardVehicleNotice").textContent = active
+        ? "New fill-ups are saved to: " +
+          App.getGarageVehicleName(active)
+        : "Add a vehicle to register new fill-ups.";
+};
+
+const garageDashboardOriginal = App.renderDashboard;
+
+App.renderDashboard = function (...args) {
+    App.renderDashboardVehicleFilter();
+
+    const allLogs = App.state.fuelLogs;
+    const filteredLogs = App.getFilteredFuelLogs();
+
+    try {
+        App.state.fuelLogs = filteredLogs;
+        garageDashboardOriginal.apply(this, args);
+    } finally {
+        App.state.fuelLogs = allLogs;
+    }
+
+    const list = App.$("fuelLogList");
+
+    if (list) {
+        const items = list.querySelectorAll(".log-item");
+
+        filteredLogs.slice(0, 30).forEach((log, index) => {
+            const item = items[index];
+            if (!item) return;
+
+            const vehicle = App.state.garage.vehicles.find(
+                v => v.id === log.vehicleId
+            );
+
+            const label = document.createElement("div");
+
+            label.className = "garage-log-vehicle";
+
+            label.textContent = vehicle
+                ? App.getGarageVehicleName(vehicle)
+                : log.vehicleId
+                    ? (log.vehicleName || "Previous vehicle") +
+                      " (removed)"
+                    : "Unassigned vehicle";
+
+            item.querySelector(".log-info")?.appendChild(label);
+        });
+    }
+};
+
+const garageFuelHistorySave = App.saveFuelLog;
+
+App.saveFuelLog = function (...args) {
+    if (!App.hasVehicle() ||
+        !App.state.garage.activeVehicleId) {
+
+        App.toast(
+            "Select a vehicle before logging fuel.",
+            "error"
+        );
+
+        return;
+    }
+
+    return garageFuelHistorySave.apply(this, args);
+};
+
+const garageHistorySelect = App.selectGarageVehicle;
+
+App.selectGarageVehicle = function (...args) {
+    const result = garageHistorySelect.apply(this, args);
+
+    App.renderDashboard();
+
+    return result;
+};
+
+const garageHistoryRender = App.renderGarageList;
+
+App.renderGarageList = function (...args) {
+    garageHistoryRender.apply(this, args);
+
+    const panel = App.$("gasgo-garage-list");
+    if (!panel) return;
+
+    const items = panel.querySelectorAll(
+        ".garage-vehicle-item"
+    );
+
+    App.state.garage.vehicles.forEach((vehicle, index) => {
+        const item = items[index];
+        if (!item) return;
+
+        const stats = App.getVehicleFuelStatistics(
+            vehicle.id
+        );
+
+        const summary = document.createElement("div");
+
+        summary.className = "garage-fuel-statistics";
+
+        summary.innerHTML = `
+            <div>
+                <span>Total spent</span>
+                <strong>${App.money(stats.spent)}</strong>
+            </div>
+
+            <div>
+                <span>Fuel purchased</span>
+                <strong>${stats.liters.toFixed(1)} L</strong>
+            </div>
+
+            <div>
+                <span>Fill-ups</span>
+                <strong>${stats.fillUps}</strong>
+            </div>
+        `;
+
+        item.appendChild(summary);
+
+        const history = document.createElement("button");
+
+        history.className = "secondary full-button mt-10";
+        history.textContent = "View fuel history";
+
+        history.onclick = () => {
+            App.state.dashboardVehicleFilter = vehicle.id;
+
+            const dashboard = App.$("dashSpent")
+                ?.closest('[id^="screen-"]');
+
+            if (dashboard) {
+                App.showScreen(
+                    dashboard.id.replace("screen-", "")
+                );
+            }
+
+            App.renderDashboard();
+        };
+
+        item.appendChild(history);
+    });
+
+    App.renderDashboard();
+};
+
+const garageHistoryDelete = App.deleteFuelLog;
+
+App.deleteFuelLog = function (...args) {
+    const result = garageHistoryDelete.apply(this, args);
+
+    App.renderGarageList();
+
+    return result;
 };
