@@ -8932,3 +8932,171 @@ App.saveStorage = function (key, value) {
 
     return result;
 };
+
+
+/* GASGO GARAGE INTERFACE V1 */
+
+App.addGarageVehicle = function () {
+    const garage = App.state.garage;
+
+    if (garage.vehicles.length >= App.getGarageCapacity()) {
+        App.toast("Your garage is full.", "error");
+        return;
+    }
+
+    App.showOnboarding();
+};
+
+const garageFinishOnboarding = App.finishOnboarding;
+
+App.finishOnboarding = function (...args) {
+    const garage = App.state.garage;
+
+    if (garage.vehicles.length >= App.getGarageCapacity()) {
+        App.toast("Your garage is full.", "error");
+        return;
+    }
+
+    const previousVehicle = App.state.vehicle;
+    const previousId = garage.activeVehicleId;
+
+    App.syncActiveVehicle();
+
+    garage.activeVehicleId = null;
+
+    try {
+        garageFinishOnboarding.apply(this, args);
+    } finally {
+        if (App.state.vehicle === previousVehicle) {
+            garage.activeVehicleId = previousId;
+        }
+    }
+
+    App.renderGarageList();
+};
+
+App.selectGarageVehicle = function (id) {
+    const garage = App.state.garage;
+
+    App.syncActiveVehicle();
+
+    const selected = garage.vehicles.find(
+        v => v.id === id
+    );
+
+    if (!selected) return;
+
+    garage.activeVehicleId = id;
+
+    App.state.vehicle = {
+        ...App.DEFAULT_VEHICLE,
+        ...selected
+    };
+
+    App.saveStorage(
+        App.STORAGE.vehicle,
+        App.state.vehicle
+    );
+
+    App.refreshVehicleUI();
+    App.syncEnergyFilterToVehicle();
+    App.applyStationFilters();
+    App.renderGarageList();
+
+    App.toast("Active vehicle updated.", "success");
+};
+
+App.renderGarageList = function () {
+    const screen = App.$("screen-car");
+    if (!screen) return;
+
+    const garage = App.state.garage;
+    const capacity = App.getGarageCapacity();
+
+    const heading = screen.querySelector("header h2");
+    if (heading) heading.textContent = "My Garage";
+
+    let panel = App.$("gasgo-garage-list");
+
+    if (!panel) {
+        panel = document.createElement("article");
+        panel.id = "gasgo-garage-list";
+        panel.className = "card";
+        screen.querySelector("header")?.after(panel);
+    }
+
+    panel.replaceChildren();
+
+    const title = document.createElement("h3");
+    title.textContent = "Your vehicles";
+    panel.appendChild(title);
+
+    const count = document.createElement("p");
+    count.className = "muted mt-8";
+    count.textContent =
+        garage.vehicles.length + "/" + capacity +
+        " vehicle spaces used";
+
+    panel.appendChild(count);
+
+    garage.vehicles.forEach(vehicle => {
+        const active =
+            vehicle.id === garage.activeVehicleId;
+
+        const item = document.createElement("div");
+        item.className =
+            "garage-vehicle-item" +
+            (active ? " garage-vehicle-active" : "");
+
+        const name = document.createElement("strong");
+
+        name.textContent = [
+            vehicle.year,
+            vehicle.make,
+            vehicle.model
+        ].filter(Boolean).join(" ");
+
+        const details = document.createElement("p");
+        details.className = "muted";
+
+        details.textContent =
+            vehicle.powertrain + " · " +
+            Math.round(Number(vehicle.level) || 0) +
+            "% energy";
+
+        const button = document.createElement("button");
+        button.className = "secondary full-button mt-10";
+        button.textContent =
+            active ? "Active vehicle" : "Switch vehicle";
+
+        button.disabled = active;
+
+        button.onclick = () =>
+            App.selectGarageVehicle(vehicle.id);
+
+        item.append(name, details, button);
+        panel.appendChild(item);
+    });
+
+    const add = document.createElement("button");
+    add.className = "primary full-button mt-15";
+
+    const full = garage.vehicles.length >= capacity;
+
+    add.textContent = full
+        ? "Garage full"
+        : "+ Add vehicle";
+
+    add.disabled = full;
+    add.onclick = App.addGarageVehicle;
+
+    panel.appendChild(add);
+};
+
+const garageListOriginalRender = App.renderVehicle;
+
+App.renderVehicle = function (...args) {
+    const result = garageListOriginalRender.apply(this, args);
+    App.renderGarageList();
+    return result;
+};

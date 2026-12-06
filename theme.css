@@ -312,3 +312,31 @@ html[data-theme="light"] #gasgo-empty-garage {
 .gasgo-no-vehicle #screen-home #smartStopCard {
     display: none !important;
 }
+
+
+/* MULTI VEHICLE GARAGE UI */
+
+.garage-vehicle-item {
+    border: 1px solid rgba(128,128,128,.25);
+    border-radius: 16px;
+    padding: 16px;
+    margin-top: 12px;
+}
+
+.garage-vehicle-active {
+    border-color: #00c65a;
+}
+
+.garage-vehicle-item p {
+    margin-top: 6px;
+    font-size: 13px;
+}
+
+#gasgo-garage-list button:disabled {
+    opacity: .65;
+    cursor: default;
+}
+
+.gasgo-no-vehicle #gasgo-garage-list {
+    display: none !important;
+}
