@@ -450,3 +450,63 @@ html[data-theme="light"] .garage-remove-card {
     margin-bottom: 5px;
     font-size: 19px;
 }
+
+
+/* GARAGE STORE UI */
+
+#gasgo-garage-store {
+    margin-top: 14px;
+}
+
+.garage-store-card {
+    max-height: 85dvh;
+    overflow-y: auto;
+}
+
+.garage-store-eyebrow {
+    color: #00b957;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    margin-bottom: 10px;
+}
+
+.garage-store-capacity {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    border: 1px solid rgba(128,128,128,.25);
+    border-radius: 12px;
+    padding: 14px;
+    margin-top: 14px;
+    font-size: 14px;
+}
+
+.garage-store-demo {
+    padding: 10px;
+    border: 1px solid rgba(0,185,87,.35);
+    border-radius: 10px;
+    margin-top: 14px;
+    color: #00b957;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.garage-store-package {
+    border: 1px solid rgba(128,128,128,.3);
+    border-radius: 16px;
+    padding: 16px;
+    margin-top: 14px;
+}
+
+.garage-store-price {
+    display: block;
+    font-size: 28px;
+    margin: 8px 0;
+}
+
+.garage-store-package p {
+    font-size: 13px;
+}

@@ -9502,3 +9502,242 @@ App.renderGarageList = function (...args) {
         item.appendChild(button);
     });
 };
+
+
+/* GASGO GARAGE STORE V1 */
+
+App.GARAGE_PACKAGES = [
+    {id: "slots_1", slots: 1, price: 4.99},
+    {id: "slots_3", slots: 3, price: 9.99},
+    {id: "slots_8", slots: 8, price: 19.99}
+];
+
+App.openGarageStore = function () {
+    if (App.$("garageStoreDialog")) return;
+
+    const dialog = document.createElement("div");
+    dialog.id = "garageStoreDialog";
+    dialog.className = "garage-remove-overlay";
+
+    const card = document.createElement("div");
+    card.className = "garage-remove-card garage-store-card";
+
+    card.innerHTML = `
+        <div class="garage-store-eyebrow">GASGO GARAGE</div>
+        <h2>Expand your garage</h2>
+
+        <p class="muted mt-10">
+            More vehicles. One-time purchase.
+            No subscription.
+        </p>
+
+        <div class="garage-store-capacity">
+            <span>Current capacity</span>
+            <strong id="garageStoreCapacity"></strong>
+        </div>
+
+        <div class="garage-store-demo">
+            DEMO MODE — No real charges
+        </div>
+
+        <div id="garageStorePackages"></div>
+
+        <p class="muted mt-15">
+            Purchased spaces are reusable.
+            Removing a vehicle does not remove its space.
+        </p>
+
+        <button id="garageStoreClose"
+                class="secondary full-button mt-15">
+            Close
+        </button>
+    `;
+
+    dialog.appendChild(card);
+    document.body.appendChild(dialog);
+
+    App.$("garageStoreCapacity").textContent =
+        App.getGarageCapacity() + " vehicles";
+
+    const packages = App.$("garageStorePackages");
+
+    App.GARAGE_PACKAGES.forEach(pack => {
+        const item = document.createElement("div");
+        item.className = "garage-store-package";
+
+        const heading = document.createElement("h3");
+
+        heading.textContent =
+            "+" + pack.slots +
+            (pack.slots === 1
+                ? " vehicle slot"
+                : " vehicle slots");
+
+        const price = document.createElement("strong");
+        price.className = "garage-store-price";
+        price.textContent = "$" + pack.price.toFixed(2);
+
+        const detail = document.createElement("p");
+        detail.className = "muted";
+
+        detail.textContent =
+            "Expand to " +
+            (App.getGarageCapacity() + pack.slots) +
+            " total spaces";
+
+        const buy = document.createElement("button");
+
+        buy.className = "primary full-button mt-10";
+        buy.textContent = "Select package";
+
+        buy.onclick = () =>
+            App.confirmGaragePurchase(pack.id);
+
+        item.append(heading, price, detail, buy);
+        packages.appendChild(item);
+    });
+
+    App.$("garageStoreClose").onclick =
+        () => dialog.remove();
+};
+
+App.confirmGaragePurchase = function (packageId) {
+    const pack = App.GARAGE_PACKAGES.find(
+        p => p.id === packageId
+    );
+
+    if (!pack || App.$("garagePurchaseDialog")) return;
+
+    const dialog = document.createElement("div");
+
+    dialog.id = "garagePurchaseDialog";
+    dialog.className = "garage-remove-overlay";
+    dialog.style.zIndex = "1000000";
+
+    const card = document.createElement("div");
+    card.className = "garage-remove-card";
+
+    card.innerHTML = `
+        <h2>Confirm demo purchase</h2>
+
+        <p class="muted mt-10">
+            This is a simulated purchase.
+            You will not be charged.
+        </p>
+
+        <div class="garage-store-capacity">
+            <span>Additional spaces</span>
+            <strong>+${pack.slots}</strong>
+        </div>
+
+        <div class="garage-store-capacity">
+            <span>New capacity</span>
+            <strong>
+                ${App.getGarageCapacity() + pack.slots}
+            </strong>
+        </div>
+
+        <div class="garage-store-capacity">
+            <span>Demo price</span>
+            <strong>$${pack.price.toFixed(2)}</strong>
+        </div>
+
+        <button id="garagePurchaseConfirm"
+                class="primary full-button mt-15">
+            Confirm demo purchase
+        </button>
+
+        <button id="garagePurchaseCancel"
+                class="secondary full-button mt-10">
+            Cancel
+        </button>
+    `;
+
+    dialog.appendChild(card);
+    document.body.appendChild(dialog);
+
+    App.$("garagePurchaseCancel").onclick =
+        () => dialog.remove();
+
+    const confirm = App.$("garagePurchaseConfirm");
+
+    confirm.onclick = () => {
+        confirm.disabled = true;
+
+        const garage = App.state.garage;
+        const previous = garage.purchasedSlots;
+
+        garage.purchasedSlots += pack.slots;
+
+        if (!App.saveGarage()) {
+            garage.purchasedSlots = previous;
+            confirm.disabled = false;
+
+            App.toast(
+                "Unable to save your garage spaces.",
+                "error"
+            );
+
+            return;
+        }
+
+        dialog.remove();
+        App.$("garageStoreDialog")?.remove();
+
+        App.renderGarageList();
+
+        App.toast(
+            "Garage expanded to " +
+            App.getGarageCapacity() +
+            " vehicle spaces!",
+            "success"
+        );
+    };
+};
+
+const garageStoreRender = App.renderGarageList;
+
+App.renderGarageList = function (...args) {
+    garageStoreRender.apply(this, args);
+
+    const screen = App.$("screen-car");
+    if (!screen) return;
+
+    let store = App.$("gasgo-garage-store");
+
+    if (!store) {
+        store = document.createElement("article");
+
+        store.id = "gasgo-garage-store";
+        store.className = "card";
+
+        store.innerHTML = `
+            <div class="garage-store-eyebrow">
+                GASGO GARAGE STORE
+            </div>
+
+            <h3>Need more vehicle spaces?</h3>
+
+            <p class="muted mt-10"
+               id="garageStoreSummary"></p>
+
+            <button class="primary full-button mt-15"
+                    onclick="GasGoApp.openGarageStore()">
+                Expand your garage
+            </button>
+        `;
+
+        const list = App.$("gasgo-garage-list");
+
+        if (list && list.parentNode) {
+            list.after(store);
+        } else {
+            screen.appendChild(store);
+        }
+    }
+
+    App.$("garageStoreSummary").textContent =
+        App.state.garage.vehicles.length +
+        "/" + App.getGarageCapacity() +
+        " spaces used. Additional spaces from $4.99.";
+};
