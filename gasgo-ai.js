@@ -8,7 +8,196 @@
 
   if (!App) return;
 
+  /* GASGO AI LIVE V1 */
+
+  const config = window.GasGoAuthConfig;
+
+  const client = window.supabase.createClient(
+    config.url,
+    config.publishableKey
+  );
+
+  let session = null;
+  let busy = false;
+  let authBusy = false;
+  let accountId = null;
+
   const STORAGE = "gasgoAIChatsV1";
+
+  function storageKey() {
+    return STORAGE + ":" + (accountId || "guest");
+  }
+
+  function applySession(next) {
+
+    const nextId = next?.user?.id || null;
+
+    session = next;
+
+    if (nextId !== accountId) {
+
+      accountId = nextId;
+      activeId = null;
+      loadChats();
+
+      const input = $("gasgoAIInput");
+      if (input) input.value = "";
+
+      $("gasgoAIHistoryDialog")?.close();
+    }
+
+    renderChat();
+    updateSendButton();
+  }
+
+  function openLogin() {
+
+    if (busy || authBusy) return;
+
+    $("gasgoAILoginDialog")?.remove();
+
+    const dialog = document.createElement("dialog");
+
+    dialog.id = "gasgoAILoginDialog";
+    dialog.className = "gasgo-ai-history-dialog";
+
+    dialog.innerHTML = `
+      <h2>Welcome to GasGo AI</h2>
+      <p>Sign in to use your automotive assistant.</p>
+
+      <form id="gasgoAILoginForm"
+            class="gasgo-ai-login-form">
+
+        <label>Email</label>
+
+        <input type="email"
+               id="gasgoAIEmail"
+               autocomplete="username"
+               required>
+
+        <label>Password</label>
+
+        <input type="password"
+               id="gasgoAIPassword"
+               autocomplete="current-password"
+               required>
+
+        <p id="gasgoAILoginError"
+           role="alert"></p>
+
+        <button class="gasgo-ai-primary"
+                id="gasgoAILoginSubmit"
+                type="submit">
+          Sign In
+        </button>
+
+        <button type="button"
+                id="gasgoAILoginCancel">
+          Cancel
+        </button>
+
+      </form>
+    `;
+
+    document.body.appendChild(dialog);
+
+    $("gasgoAILoginCancel").onclick = () => {
+      if (!authBusy) dialog.close();
+    };
+
+    dialog.addEventListener("cancel", event => {
+      if (authBusy) event.preventDefault();
+    });
+
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+    }, {once:true});
+
+    $("gasgoAILoginForm").onsubmit = async event => {
+
+      event.preventDefault();
+
+      if (authBusy) return;
+
+      authBusy = true;
+
+      const button = $("gasgoAILoginSubmit");
+
+      button.disabled = true;
+      button.textContent = "Signing in...";
+
+      try {
+
+        const {data,error} =
+          await client.auth.signInWithPassword({
+
+            email: $("gasgoAIEmail").value.trim(),
+
+            password: $("gasgoAIPassword").value
+          });
+
+        if (error || !data.session) {
+
+          $("gasgoAILoginError").textContent =
+            "Unable to sign in. Check your credentials.";
+
+          return;
+        }
+
+        applySession(data.session);
+
+        dialog.close();
+
+      } catch {
+
+        $("gasgoAILoginError").textContent =
+          "Connection failed. Try again.";
+
+      } finally {
+
+        authBusy = false;
+        button.disabled = false;
+        button.textContent = "Sign In";
+      }
+    };
+
+    dialog.showModal();
+  }
+
+  async function accountAction() {
+
+    if (busy || authBusy) return;
+
+    if (!session) {
+
+      openLogin();
+      return;
+    }
+
+    if (!confirm("Sign out of GasGo AI?")) return;
+
+    authBusy = true;
+
+    try {
+
+      const {error} = await client.auth.signOut({
+        scope: "local"
+      });
+
+      if (error) throw error;
+
+      applySession(null);
+
+    } catch {
+
+      alert("Unable to sign out. Try again.");
+
+    } finally {
+
+      authBusy = false;
+    }
+  }
+
 
   const $ = id => document.getElementById(id);
 
@@ -27,7 +216,7 @@
     try {
 
       const saved = JSON.parse(
-        localStorage.getItem(STORAGE) || "[]"
+        localStorage.getItem(storageKey()) || "[]"
       );
 
       chats = Array.isArray(saved)
@@ -49,7 +238,7 @@
     try {
 
       localStorage.setItem(
-        STORAGE,
+        storageKey(),
         JSON.stringify(chats)
       );
 
@@ -70,6 +259,7 @@
   }
 
   function newChat() {
+    if (busy) return;
 
     activeId = null;
 
@@ -189,6 +379,193 @@
     container.append(welcome,grid);
   }
 
+
+  /* GASGO AI STATION CARDS V1 */
+
+  function renderStationCards(container, supplied = null, onUpdate = null) {
+
+    const result = supplied || window.GasGoAIStations?.recommend();
+
+    if (!result) return;
+
+    const section = document.createElement("div");
+    section.className = "gasgo-ai-station-results";
+
+    const heading = document.createElement("h3");
+    heading.textContent = "Recommended stations";
+    section.appendChild(heading);
+
+    if (result.status === "location_required") {
+
+      const notice = document.createElement("p");
+      notice.textContent =
+        "Enable your location to find nearby stations.";
+
+      const locate = document.createElement("button");
+      locate.textContent = "Use My Location";
+      locate.className = "gasgo-ai-primary";
+
+      /* GASGO AI LOCATION FIX V1 */
+
+      locate.onclick = async () => {
+
+        locate.disabled = true;
+        locate.textContent = "Finding your location...";
+
+        try {
+
+          await App.requestLocation();
+
+          const deadline = Date.now() + 20000;
+
+          while (
+            !App.state.userLocation &&
+            Date.now() < deadline
+          ) {
+            await new Promise(
+              resolve => setTimeout(resolve,250)
+            );
+          }
+
+          if (!section.isConnected) return;
+
+          if (!App.state.userLocation) {
+
+            notice.textContent =
+              "Location unavailable. Check your browser permissions and try again.";
+
+            return;
+          }
+
+          const updated =
+            window.GasGoAIStations.recommend({
+              ...(result.intent || {}),
+              fuel:result.fuel
+            });
+
+          const holder =
+            document.createElement("div");
+
+          if (onUpdate) onUpdate(updated);
+
+        renderStationCards(holder,updated,onUpdate);
+
+          if (holder.firstElementChild) {
+            section.replaceWith(
+              holder.firstElementChild
+            );
+          }
+
+          container.scrollTop =
+            container.scrollHeight;
+
+        } catch {
+
+          notice.textContent =
+            "Unable to access your location. Please try again.";
+
+        } finally {
+
+          locate.disabled = false;
+          locate.textContent = "Use My Location";
+
+        }
+      };
+
+      section.append(notice,locate);
+    }
+
+    else if (result.status !== "ready") {
+
+      const notice = document.createElement("p");
+
+      notice.textContent =
+        result.status === "stations_unavailable"
+          ? "Station data is not available yet."
+          : "No matching stations found within 10 miles.";
+
+      section.appendChild(notice);
+    }
+
+    else {
+
+      for (const station of result.stations) {
+
+        const card = document.createElement("article");
+        card.className = "gasgo-ai-station-card";
+
+        const title = document.createElement("h3");
+        title.textContent = station.name;
+
+        const reason = document.createElement("small");
+        reason.textContent = station.reasons.join(" · ");
+
+        const distance = document.createElement("p");
+        distance.textContent =
+          station.distanceMiles.toFixed(1) +
+          " mi · Straight-line distance";
+
+        const price = document.createElement("strong");
+        price.className = "gasgo-ai-station-price";
+
+        price.textContent =
+          station.pricePerLiter === null
+            ? "Price unavailable"
+            : "$" +
+              (Math.floor(station.pricePerLiter * 100) / 100)
+                .toFixed(2) +
+              "/L · " + station.fuel;
+
+        const actions = document.createElement("div");
+        actions.className = "gasgo-ai-station-actions";
+
+        const view = document.createElement("button");
+        view.textContent = "View Station";
+
+        view.onclick = () => {
+
+          App.showScreen("stations");
+
+          App.selectStationById(station.id);
+        };
+
+        const directions = document.createElement("button");
+        directions.textContent = "Directions";
+
+        directions.onclick = () => {
+
+          const destination = encodeURIComponent(
+            station.lat + "," + station.lon
+          );
+
+          window.open(
+            "https://www.google.com/maps/dir/?api=1&destination=" +
+            destination,
+            "_blank",
+            "noopener,noreferrer"
+          );
+        };
+
+        actions.append(view,directions);
+
+        card.append(
+          title,reason,distance,price,actions
+        );
+
+        section.appendChild(card);
+      }
+
+      const disclaimer = document.createElement("small");
+
+      disclaimer.textContent =
+        "Reference prices only. Actual prices and availability may vary. Driving distance may be longer.";
+
+      section.appendChild(disclaimer);
+    }
+
+    container.appendChild(section);
+  }
+
   function renderChat() {
 
     const container = $("gasgoAIMessages");
@@ -218,7 +595,9 @@
         const name = document.createElement("small");
 
         name.textContent =
-          user ? "You" : "GasGo AI · Preview";
+          user ? "You" :
+          message.live ? "GasGo AI" :
+          "GasGo AI · Notice";
 
         const content = document.createElement("p");
 
@@ -227,15 +606,98 @@
         bubble.append(name,content);
 
         container.appendChild(bubble);
+
+    /* GASGO OBD CARDS V1 */
+    if (!user && message.obdCodes) {
+      window.GasGoOBDUI?.renderCards(
+        container,
+        message.obdCodes
+      );
+    }
+
+
+        if (!user && message.stationResult) {
+          renderStationCards(
+          container,
+          message.stationResult,
+          updated => {
+            message.stationResult = updated;
+            saveChats();
+          }
+        );
+        }
+
+
       });
     }
 
+
+    /* GASGO AI THINKING V1 */
+
+    if (busy) {
+
+      const thinking = document.createElement("article");
+
+      thinking.className =
+        "gasgo-ai-message assistant gasgo-ai-thinking";
+
+      thinking.innerHTML = `
+        <small>GasGo AI</small>
+        <div class="gasgo-ai-thinking-content">
+          <div class="gasgo-ai-thinking-dots">
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+          <span>Thinking...</span>
+        </div>
+      `;
+
+      container.appendChild(thinking);
+    }
+
+
+    const stationButton = document.createElement("button");
+
+    stationButton.type = "button";
+    stationButton.className = "gasgo-ai-station-trigger";
+    stationButton.textContent = "Find Nearby Stations";
+
+    stationButton.onclick = () => {
+
+      container.querySelector(
+        ".gasgo-ai-station-results"
+      )?.remove();
+
+      renderStationCards(container);
+
+      container.scrollTop = container.scrollHeight;
+    };
+
+    container.appendChild(stationButton);
+
     renderVehicleContext();
 
+
     $("gasgoAIStatus").textContent =
-      persistenceAvailable
-        ? "Preview mode · AI service not connected"
-        : "Preview mode · Local storage unavailable";
+      busy
+        ? "GasGo AI is thinking..."
+        : !session
+          ? "Sign in to use GasGo AI"
+          : persistenceAvailable
+            ? "Connected · Gemini"
+            : "Connected · Local storage unavailable";
+
+    const account = $("gasgoAIAccount");
+
+    if (account) {
+      account.textContent =
+        session ? "Sign Out" : "Sign In";
+
+      account.disabled = busy || authBusy;
+    }
+
+    updateSendButton();
 
     requestAnimationFrame(() => {
       container.scrollTop = container.scrollHeight;
@@ -250,15 +712,22 @@
 
     if (!input || !button) return;
 
-    button.disabled = !input.value.trim();
+    button.disabled = busy || !input.value.trim();
   }
 
-  function sendMessage(event) {
+
+  async function sendMessage(event) {
 
     event?.preventDefault();
 
-    const input = $("gasgoAIInput");
+    if (busy) return;
 
+    if (!session) {
+      openLogin();
+      return;
+    }
+
+    const input = $("gasgoAIInput");
     const message = input.value.trim();
 
     if (!message || message.length > 2000) return;
@@ -268,9 +737,7 @@
     if (!chat) {
 
       if (chats.length >= 50) {
-
         alert("Delete an older conversation first.");
-
         return;
       }
 
@@ -282,56 +749,321 @@
       };
 
       chats.unshift(chat);
-
       activeId = chat.id;
     }
 
-    if (chat.messages.length >= 100) {
-
+    if (chat.messages.length >= 99) {
       alert("Start a new conversation.");
+      return;
+    }
+
+
+    /* GASGO AI AUTO STATIONS V1 */
+
+    const stationIntent =
+      window.GasGoAIStations?.detectIntent(message);
+
+    const stationResult = stationIntent
+      ? window.GasGoAIStations.recommend(stationIntent)
+      : null;
+
+
+    /* GASGO OFFLINE CHAT V1 */
+
+    /* GASGO AI EXPENSE ROUTING V1 */
+    const expenseAnswer =
+      window.GasGoAIExpenses?.answer(message);
+
+    /* GASGO OBD ROUTING V1 */
+    const obdAnswer =
+      window.GasGoAIOBDChat?.answer(message);
+
+    /* GASGO AI MAINTENANCE ROUTING V1 */
+    const maintenanceAnswer =
+      window.GasGoAIMaintenance?.answer(message);
+
+    const localAnswer = obdAnswer || maintenanceAnswer || expenseAnswer ||
+      window.GasGoAIOffline?.answer(
+        message,
+        activeChat()?.messages || []
+      );
+
+    if (localAnswer && accountId) {
+
+      let localChat = activeChat();
+
+      if (!localChat) {
+
+        if (chats.length >= 50) {
+          alert("Delete an older conversation first.");
+          return;
+        }
+
+        localChat = {
+          id:uid(),
+          title:message.slice(0,60),
+          createdAt:new Date().toISOString(),
+          messages:[]
+        };
+
+        chats.unshift(localChat);
+        activeId = localChat.id;
+      }
+
+      if (localChat.messages.length >= 99) {
+        alert("Start a new conversation.");
+        return;
+      }
+
+      localChat.messages.push({
+        role:"user",
+        content:message,
+        date:new Date().toISOString()
+      });
+
+      localChat.messages.push({
+        role:"assistant",
+        content:localAnswer.reply,
+        stationResult:localAnswer.stationResult,
+        obdCodes: localAnswer.codes || null,
+        provider:"local",
+        live:false,
+        date:new Date().toISOString()
+      });
+
+      localChat.updatedAt =
+        new Date().toISOString();
+
+      chats = [
+        localChat,
+        ...chats.filter(c => c.id !== localChat.id)
+      ];
+
+      saveChats();
+
+      $("gasgoAIInput").value = "";
+
+      updateSendButton();
+      renderChat();
 
       return;
     }
 
-    chat.messages.push({
+    const owner = accountId;
+    const chatId = chat.id;
 
+    busy = true;
+
+    chat.messages.push({
       role:"user",
-
       content:message,
-
       date:new Date().toISOString()
     });
-
-    chat.messages.push({
-
-      role:"assistant",
-
-      content:
-        "Your message has been saved locally. " +
-        "GasGo AI is currently in preview mode. " +
-        "Intelligent responses will become available " +
-        "when the secure AI service is connected.",
-
-      date:new Date().toISOString()
-    });
-
-    chat.updatedAt = new Date().toISOString();
-
-    chats = [
-      chat,
-      ...chats.filter(c => c.id !== chat.id)
-    ];
 
     saveChats();
 
     input.value = "";
 
-    updateSendButton();
-
     renderChat();
+
+    let reply = "";
+    let live = false;
+
+    try {
+
+      const {data:authData,error:authError} =
+        await client.auth.getSession();
+
+      const token = authData.session?.access_token;
+
+      if (authError || !token) {
+        throw new Error("Please sign in again.");
+      }
+
+      const response = await fetch(
+        config.url + "/functions/v1/gasgo-ai",
+        {
+          method:"POST",
+          headers:{
+            "Content-Type":"application/json",
+            "apikey":config.publishableKey,
+            "Authorization":"Bearer " + token
+          },
+
+          /* GASGO AI CONTEXT V1 */
+
+          body:JSON.stringify({
+
+            message,
+
+
+            stationContext:stationResult ? {
+
+              status:stationResult.status,
+              fuel:stationResult.fuel,
+
+              stations:stationResult.stations
+                .slice(0,3)
+                .map(station => ({
+                  name:station.name,
+                  brand:station.brand,
+                  type:station.type,
+                  distanceMiles:station.distanceMiles,
+                  pricePerLiter:station.pricePerLiter,
+                  reasons:station.reasons
+                }))
+
+            } : null,
+
+            history:chat.messages
+              .slice(0, -1)
+              .filter(item =>
+                item.role === "user" ||
+                (item.role === "assistant" && item.live === true)
+              )
+              .slice(-12)
+              .map(item => ({
+                role:item.role,
+                content:item.content.slice(0,1500)
+              })),
+
+            vehicle:(() => {
+
+              const v = App.state?.vehicle;
+
+              if (!v?.year || !v?.make || !v?.model) {
+                return null;
+              }
+
+              const context = {};
+
+              for (const key of [
+                "year", "make", "model",
+                "configuration", "powertrain"
+              ]) {
+
+                if (
+                  typeof v[key] === "string" ||
+                  typeof v[key] === "number"
+                ) {
+
+                  context[key] =
+                    String(v[key]).slice(0,120);
+                }
+              }
+
+              for (const key of [
+                "level", "fullRange",
+                "tankCapacity",
+                "batteryCapacity",
+                "batteryKWh"
+              ]) {
+
+                if (
+                  v[key] !== null &&
+                  v[key] !== undefined &&
+                  v[key] !== "" &&
+                  Number.isFinite(Number(v[key]))
+                ) {
+
+                  context[key] = Number(v[key]);
+                }
+              }
+
+              if (
+                Number.isFinite(context.fullRange) &&
+                Number.isFinite(context.level)
+              ) {
+
+                context.estimatedRange = Math.round(
+                  context.fullRange * context.level / 100
+                );
+              }
+
+              return context;
+
+            })()
+          }),
+
+          signal:AbortSignal.timeout(45000)
+        }
+      );
+
+      const result = await response.json()
+        .catch(() => ({}));
+
+      if (response.status === 429) {
+
+        throw new Error(
+          "AI usage limit reached. Try again later."
+        );
+      }
+
+      if (response.status === 401) {
+
+        throw new Error(
+          "Session expired. Sign out and sign in again."
+        );
+      }
+
+      if (
+        !response.ok ||
+        result.mode !== "live" ||
+        typeof result.reply !== "string" ||
+        !result.reply.trim()
+      ) {
+
+        throw new Error(
+          "AI service unavailable. Try again later."
+        );
+      }
+
+      reply = result.reply.trim();
+      live = true;
+
+    } catch (error) {
+
+      reply = error.name === "TimeoutError"
+        ? "The request timed out. Try again later."
+        : error instanceof TypeError
+          ? "Connection failed. Check your internet."
+          : error.message || "Unable to get a response.";
+
+    } finally {
+
+      if (accountId === owner) {
+
+        const target = chats.find(c => c.id === chatId);
+
+        if (target) {
+
+          target.messages.push({
+            role:"assistant",
+            content:reply,
+            live,
+            stationResult,
+            date:new Date().toISOString()
+          });
+
+          target.updatedAt = new Date().toISOString();
+
+          chats = [
+            target,
+            ...chats.filter(c => c.id !== chatId)
+          ];
+
+          saveChats();
+        }
+      }
+
+      busy = false;
+      renderChat();
+      updateSendButton();
+    }
   }
 
   function openHistory() {
+    if (busy) return;
 
     const previous = $("gasgoAIHistoryDialog");
 
@@ -494,6 +1226,12 @@
       <div id="gasgoAIVehicle"
            class="gasgo-ai-vehicle"></div>
 
+      <button type="button"
+              id="gasgoAIAccount"
+              class="gasgo-ai-account">
+        Sign In
+      </button>
+
       <div id="gasgoAIStatus"
            class="gasgo-ai-status"></div>
 
@@ -521,7 +1259,10 @@
 
       <p class="gasgo-ai-disclaimer">
         Conversations are stored locally.
-        AI responses are not connected yet.
+        Messages are sent to Google Gemini.
+        Do not include personal or sensitive information.
+        Free-tier data may be used to improve Google services.
+        AI responses may contain errors.
       </p>
 
     `;
@@ -529,6 +1270,8 @@
     home.after(screen);
 
     $("gasgoAIForm").onsubmit = sendMessage;
+
+    $("gasgoAIAccount").onclick = accountAction;
 
     $("gasgoAIInput").oninput = updateSendButton;
 
@@ -592,6 +1335,10 @@
   };
 
   loadChats();
+
+  client.auth.onAuthStateChange((event,next) => {
+    applySession(next);
+  });
 
   if (document.readyState === "loading") {
 
