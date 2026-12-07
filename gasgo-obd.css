@@ -1,0 +1,133 @@
+/* GASGO OBD INTERFACE V1 */
+
+.obd-cards {
+  display:grid;
+  gap:12px;
+  margin:12px 0;
+}
+
+.obd-card {
+  display:grid;
+  gap:10px;
+  padding:16px;
+  border:1px solid rgba(128,128,128,.25);
+  border-radius:18px;
+  background:rgba(128,128,128,.07);
+}
+
+.obd-card p {
+  margin:0;
+  line-height:1.5;
+  overflow-wrap:anywhere;
+}
+
+.obd-code {
+  margin:0;
+  font-size:23px;
+  font-weight:800;
+  color:#22c55e;
+}
+
+.obd-priority {
+  width:fit-content;
+  padding:6px 10px;
+  border-radius:8px;
+  background:rgba(245,158,11,.12);
+  color:#b7791f;
+  font-size:12px;
+  font-weight:700;
+}
+
+.obd-button {
+  width:100%;
+  min-height:44px;
+  border:0;
+  border-radius:12px;
+  padding:10px 14px;
+  background:#22c55e;
+  color:#07130b;
+  font-weight:700;
+  cursor:pointer;
+}
+
+.obd-button:disabled {
+  opacity:.55;
+  cursor:default;
+}
+
+.obd-notice {
+  font-size:12px;
+  opacity:.7;
+}
+
+.obd-overlay {
+  position:fixed;
+  inset:0;
+  z-index:99999;
+  background:rgba(0,0,0,.65);
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:16px;
+}
+
+.obd-panel {
+  width:100%;
+  max-width:580px;
+  max-height:85dvh;
+  overflow-y:auto;
+  padding:20px;
+  border-radius:24px;
+  background:#121212;
+  color:#fff;
+  display:grid;
+  gap:14px;
+}
+
+:root[data-theme="light"] .obd-panel {
+  background:#fff;
+  color:#151515;
+}
+
+.obd-summary {
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:8px;
+}
+
+.obd-summary div {
+  display:grid;
+  text-align:center;
+  gap:5px;
+  padding:12px 4px;
+  border-radius:12px;
+  background:rgba(128,128,128,.12);
+}
+
+.obd-summary strong {
+  font-size:24px;
+}
+
+.obd-summary span {
+  font-size:11px;
+}
+
+.obd-select {
+  width:100%;
+  min-height:44px;
+  padding:10px;
+  border:1px solid #8885;
+  border-radius:10px;
+  background:transparent;
+  color:inherit;
+}
+
+.obd-select option {
+  background:#222;
+  color:white;
+}
+
+.obd-delete {
+  background:rgba(239,68,68,.12);
+  color:#ef4444;
+}
