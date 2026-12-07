@@ -123,6 +123,11 @@
         </button>
 
         <button type="button"
+                id="gasgoAccountForgot">
+          Forgot Password?
+        </button>
+
+        <button type="button"
                 id="gasgoAILoginCancel">
           Cancel
         </button>
@@ -144,6 +149,7 @@
     function setMode(value) {
 
       registering = value;
+      $("gasgoAccountForgot").hidden = value;
 
       $("gasgoAccountTitle").textContent =
         value ? "Create your GasGo account" :
@@ -179,6 +185,63 @@
       errorBox.textContent = "";
       successBox.textContent = "";
     }
+
+    const forgot = $("gasgoAccountForgot");
+
+    forgot.onclick = async () => {
+      if (authBusy) return;
+
+      errorBox.textContent = "";
+      successBox.textContent = "";
+
+      if (!email.value.trim() || !email.checkValidity()) {
+        errorBox.textContent =
+          "Enter a valid email address first.";
+        email.focus();
+        return;
+      }
+
+      authBusy = true;
+
+      const controls = [
+        email, password, confirmation,
+        button, toggle, cancel, forgot
+      ];
+
+      controls.forEach(el => el.disabled = true);
+      forgot.textContent = "Sending...";
+
+      try {
+        const {error} =
+          await client.auth.resetPasswordForEmail(
+            email.value.trim(),
+            {
+              redirectTo:
+                window.location.origin + "/?recovery=1"
+            }
+          );
+
+        if (error) {
+          errorBox.textContent =
+            error.status === 429
+              ? "Too many requests. Try again later."
+              : "Unable to send recovery request. Try again.";
+          return;
+        }
+
+        successBox.textContent =
+          "If an account exists for this email, check your inbox for a password recovery link.";
+
+      } catch {
+        errorBox.textContent =
+          "Connection failed. Try again.";
+      } finally {
+        authBusy = false;
+        controls.forEach(el => el.disabled = false);
+        confirmation.disabled = !registering;
+        forgot.textContent = "Forgot Password?";
+      }
+    };
 
     toggle.onclick = () => {
       if (!authBusy) setMode(!registering);
@@ -325,6 +388,228 @@
         button.textContent =
           registering ? "Create Account" : "Sign In";
 
+      }
+    };
+
+    dialog.showModal();
+  }
+
+
+  /* GASGO PASSWORD RECOVERY V1 */
+
+  let recoveryUserId = null;
+
+  function openPasswordRecovery(userId) {
+
+    if (!userId) return;
+
+    recoveryUserId = userId;
+
+    if ($("gasgoRecoveryDialog")) return;
+
+    const previous = $("gasgoAILoginDialog");
+
+    if (previous?.open) previous.close();
+
+    const dialog = document.createElement("dialog");
+
+    dialog.id = "gasgoRecoveryDialog";
+    dialog.className = "gasgo-ai-history-dialog";
+
+    dialog.innerHTML = `
+      <h2>Reset your password</h2>
+
+      <p>Create a new password for your GasGo account.</p>
+
+      <form id="gasgoRecoveryForm"
+            class="gasgo-ai-login-form">
+
+        <label for="gasgoNewPassword">
+          New password
+        </label>
+
+        <input type="password"
+               id="gasgoNewPassword"
+               autocomplete="new-password"
+               minlength="12"
+               required>
+
+        <label for="gasgoNewPasswordConfirm">
+          Confirm new password
+        </label>
+
+        <input type="password"
+               id="gasgoNewPasswordConfirm"
+               autocomplete="new-password"
+               minlength="12"
+               required>
+
+        <p>Use at least 12 characters.</p>
+
+        <p id="gasgoRecoveryError"
+           role="alert"></p>
+
+        <button type="submit"
+                id="gasgoRecoverySubmit"
+                class="gasgo-ai-primary">
+          Update Password
+        </button>
+
+        <button type="button"
+                id="gasgoRecoveryCancel">
+          Cancel
+        </button>
+
+      </form>
+    `;
+
+    document.body.appendChild(dialog);
+
+    const password = $("gasgoNewPassword");
+    const confirmation = $("gasgoNewPasswordConfirm");
+    const submit = $("gasgoRecoverySubmit");
+    const cancel = $("gasgoRecoveryCancel");
+    const errorBox = $("gasgoRecoveryError");
+
+    let updating = false;
+
+    const controls = [
+      password, confirmation, submit, cancel
+    ];
+
+    function cleanURL() {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("recovery");
+      url.searchParams.delete("code");
+      url.hash = "";
+      history.replaceState(null, "", url.toString());
+    }
+
+    async function finish(message) {
+
+      recoveryUserId = null;
+
+      const {error} = await client.auth.signOut();
+
+      if (error) {
+        errorBox.textContent =
+          "Unable to close the recovery session. Please retry.";
+        return false;
+      }
+
+      password.value = "";
+      confirmation.value = "";
+
+      cleanURL();
+
+      dialog.close();
+
+      applySession(null);
+
+      openLogin();
+
+      const status = $("gasgoAccountSuccess");
+
+      if (status) status.textContent = message;
+
+      return true;
+    }
+
+    dialog.addEventListener("cancel", event => {
+      event.preventDefault();
+    });
+
+    dialog.addEventListener("close", () => {
+      password.value = "";
+      confirmation.value = "";
+      dialog.remove();
+    }, {once:true});
+
+    cancel.onclick = async () => {
+
+      if (updating) return;
+
+      updating = true;
+      controls.forEach(el => el.disabled = true);
+
+      try {
+        await finish("Password recovery cancelled.");
+      } catch {
+        errorBox.textContent =
+          "Unable to close the recovery session.";
+      } finally {
+        updating = false;
+        controls.forEach(el => el.disabled = false);
+      }
+    };
+
+    $("gasgoRecoveryForm").onsubmit = async event => {
+
+      event.preventDefault();
+
+      if (updating) return;
+
+      errorBox.textContent = "";
+
+      if (password.value.length < 12) {
+        errorBox.textContent =
+          "Password must contain at least 12 characters.";
+        return;
+      }
+
+      if (password.value !== confirmation.value) {
+        errorBox.textContent =
+          "Passwords do not match.";
+        return;
+      }
+
+      updating = true;
+
+      controls.forEach(el => el.disabled = true);
+
+      submit.textContent = "Updating...";
+
+      try {
+
+        const {data,error:sessionError} =
+          await client.auth.getSession();
+
+        if (
+          sessionError ||
+          !data.session ||
+          data.session.user.id !== recoveryUserId
+        ) {
+          errorBox.textContent =
+            "Recovery session expired. Request a new link.";
+          return;
+        }
+
+        const {error} =
+          await client.auth.updateUser({
+            password: password.value
+          });
+
+        if (error) {
+
+          errorBox.textContent =
+            error.code === "same_password"
+              ? "Choose a different password."
+              : "Unable to update password. Request a new link if the session expired.";
+
+          return;
+        }
+
+        await finish(
+          "Password updated successfully. Sign in with your new password."
+        );
+
+      } catch {
+        errorBox.textContent =
+          "Connection failed. Try again.";
+      } finally {
+        updating = false;
+        controls.forEach(el => el.disabled = false);
+        submit.textContent = "Update Password";
       }
     };
 
@@ -1512,7 +1797,17 @@
   loadChats();
 
   client.auth.onAuthStateChange((event,next) => {
+
     applySession(next);
+
+    if (event === "PASSWORD_RECOVERY" && next?.user) {
+
+      setTimeout(() => {
+        openPasswordRecovery(next.user.id);
+      }, 0);
+
+    }
+
   });
 
   if (document.readyState === "loading") {
