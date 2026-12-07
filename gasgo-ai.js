@@ -782,7 +782,11 @@
     const maintenanceAnswer =
       window.GasGoAIMaintenance?.answer(message);
 
-    const localAnswer = obdAnswer || maintenanceAnswer || expenseAnswer ||
+    /* GASGO AI HEALTH ROUTING V1 */
+    const healthAnswer =
+      window.GasGoAIHealth?.answer(message);
+
+    const localAnswer = healthAnswer || obdAnswer || maintenanceAnswer || expenseAnswer ||
       window.GasGoAIOffline?.answer(
         message,
         activeChat()?.messages || []
