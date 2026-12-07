@@ -50,6 +50,8 @@
     updateSendButton();
   }
 
+  /* GASGO ACCOUNT REGISTRATION V1 */
+
   function openLogin() {
 
     if (busy || authBusy) return;
@@ -61,34 +63,63 @@
     dialog.id = "gasgoAILoginDialog";
     dialog.className = "gasgo-ai-history-dialog";
 
+    let registering = false;
+
     dialog.innerHTML = `
-      <h2>Welcome to GasGo AI</h2>
-      <p>Sign in to use your automotive assistant.</p>
+      <h2 id="gasgoAccountTitle">Welcome to GasGo</h2>
+
+      <p id="gasgoAccountDescription">
+        Sign in to your GasGo account.
+      </p>
 
       <form id="gasgoAILoginForm"
             class="gasgo-ai-login-form">
 
-        <label>Email</label>
+        <label for="gasgoAIEmail">Email</label>
 
         <input type="email"
                id="gasgoAIEmail"
-               autocomplete="username"
+               autocomplete="email"
                required>
 
-        <label>Password</label>
+        <label for="gasgoAIPassword">Password</label>
 
         <input type="password"
                id="gasgoAIPassword"
                autocomplete="current-password"
                required>
 
+        <div id="gasgoAccountConfirmGroup" hidden>
+
+          <label for="gasgoAccountConfirm">
+            Confirm password
+          </label>
+
+          <input type="password"
+                 id="gasgoAccountConfirm"
+                 autocomplete="new-password"
+                 disabled>
+
+          <p>Use at least 12 characters.</p>
+
+        </div>
+
         <p id="gasgoAILoginError"
            role="alert"></p>
+
+        <p id="gasgoAccountSuccess"
+           role="status"
+           aria-live="polite"></p>
 
         <button class="gasgo-ai-primary"
                 id="gasgoAILoginSubmit"
                 type="submit">
           Sign In
+        </button>
+
+        <button type="button"
+                id="gasgoAccountToggle">
+          Create Account
         </button>
 
         <button type="button"
@@ -101,7 +132,59 @@
 
     document.body.appendChild(dialog);
 
-    $("gasgoAILoginCancel").onclick = () => {
+    const email = $("gasgoAIEmail");
+    const password = $("gasgoAIPassword");
+    const confirmation = $("gasgoAccountConfirm");
+    const button = $("gasgoAILoginSubmit");
+    const toggle = $("gasgoAccountToggle");
+    const errorBox = $("gasgoAILoginError");
+    const successBox = $("gasgoAccountSuccess");
+    const cancel = $("gasgoAILoginCancel");
+
+    function setMode(value) {
+
+      registering = value;
+
+      $("gasgoAccountTitle").textContent =
+        value ? "Create your GasGo account" :
+        "Welcome to GasGo";
+
+      $("gasgoAccountDescription").textContent =
+        value ? "Register with your email address." :
+        "Sign in to your GasGo account.";
+
+      $("gasgoAccountConfirmGroup").hidden = !value;
+
+      confirmation.disabled = !value;
+      confirmation.required = value;
+
+      password.autocomplete =
+        value ? "new-password" : "current-password";
+
+      if (value) {
+        password.minLength = 12;
+      } else {
+        password.removeAttribute("minlength");
+      }
+
+      password.value = "";
+      confirmation.value = "";
+
+      button.textContent =
+        value ? "Create Account" : "Sign In";
+
+      toggle.textContent =
+        value ? "Back to Sign In" : "Create Account";
+
+      errorBox.textContent = "";
+      successBox.textContent = "";
+    }
+
+    toggle.onclick = () => {
+      if (!authBusy) setMode(!registering);
+    };
+
+    cancel.onclick = () => {
       if (!authBusy) dialog.close();
     };
 
@@ -110,6 +193,8 @@
     });
 
     dialog.addEventListener("close", () => {
+      password.value = "";
+      confirmation.value = "";
       dialog.remove();
     }, {once:true});
 
@@ -119,45 +204,127 @@
 
       if (authBusy) return;
 
+      errorBox.textContent = "";
+      successBox.textContent = "";
+
+      const address = email.value.trim();
+      const secret = password.value;
+
+      if (registering && secret.length < 12) {
+
+        errorBox.textContent =
+          "Password must contain at least 12 characters.";
+
+        return;
+      }
+
+      if (registering && secret !== confirmation.value) {
+
+        errorBox.textContent =
+          "Passwords do not match.";
+
+        return;
+      }
+
       authBusy = true;
 
-      const button = $("gasgoAILoginSubmit");
+      const controls = [
+        email, password, confirmation,
+        button, toggle, cancel
+      ];
 
-      button.disabled = true;
-      button.textContent = "Signing in...";
+      controls.forEach(el => el.disabled = true);
+
+      button.textContent = registering ?
+        "Creating account..." : "Signing in...";
 
       try {
 
-        const {data,error} =
-          await client.auth.signInWithPassword({
+        if (registering) {
 
-            email: $("gasgoAIEmail").value.trim(),
+          const {data,error} =
+            await client.auth.signUp({
+              email: address,
+              password: secret
+            });
 
-            password: $("gasgoAIPassword").value
-          });
+          if (error) {
 
-        if (error || !data.session) {
+            const code = error.code || "";
 
-          $("gasgoAILoginError").textContent =
-            "Unable to sign in. Check your credentials.";
+            if (code === "weak_password") {
 
-          return;
+              errorBox.textContent =
+                "Choose a stronger password.";
+
+            } else if (
+              error.status === 429 ||
+              code.includes("rate_limit")
+            ) {
+
+              errorBox.textContent =
+                "Too many requests. Please try again later.";
+
+            } else {
+
+              errorBox.textContent =
+                "Unable to complete registration. Check your details or try signing in.";
+
+            }
+
+            return;
+          }
+
+          if (data.session) {
+
+            applySession(data.session);
+            dialog.close();
+            return;
+          }
+
+          setMode(false);
+
+          successBox.textContent =
+            "If registration is available for this email, check your inbox for a confirmation link before signing in.";
+
+        } else {
+
+          const {data,error} =
+            await client.auth.signInWithPassword({
+              email: address,
+              password: secret
+            });
+
+          if (error || !data.session) {
+
+            errorBox.textContent =
+              error?.code === "email_not_confirmed"
+                ? "Please confirm your email before signing in."
+                : "Unable to sign in. Check your credentials.";
+
+            return;
+          }
+
+          applySession(data.session);
+          dialog.close();
         }
-
-        applySession(data.session);
-
-        dialog.close();
 
       } catch {
 
-        $("gasgoAILoginError").textContent =
+        errorBox.textContent =
           "Connection failed. Try again.";
 
       } finally {
 
         authBusy = false;
-        button.disabled = false;
-        button.textContent = "Sign In";
+
+        controls.forEach(el => el.disabled = false);
+
+        confirmation.disabled = !registering;
+
+        button.textContent =
+          registering ? "Create Account" : "Sign In";
+
       }
     };
 
