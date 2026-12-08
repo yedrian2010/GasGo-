@@ -176,6 +176,7 @@
   }
 
   function applySession(next) {
+    window.GasGoCloudFuel?.connect(client, next);
     window.GasGoCloudGarage?.connect(client, next);
 
 
