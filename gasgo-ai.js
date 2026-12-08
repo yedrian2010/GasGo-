@@ -28,6 +28,153 @@
     return STORAGE + ":" + (accountId || "guest");
   }
 
+
+  /* GASGO ACCOUNT PROFILE V1 */
+
+  let profileUserId = null;
+  let profileSaving = false;
+  let profileMetadataKey = null;
+
+  function renderAccountProfile() {
+    const form = $("gasgoProfileForm");
+    const email = $("gasgoProfileEmail");
+    const first = $("gasgoProfileFirstName");
+    const last = $("gasgoProfileLastName");
+    const button = $("gasgoProfileAccount");
+    const status = $("gasgoProfileStatus");
+    const save = $("gasgoProfileSave");
+
+    if (!form || !email || !first || !last ||
+        !button || !status || !save) return;
+
+    const user = session?.user || null;
+    const id = user?.id || null;
+    const metadata = user?.user_metadata || {};
+
+    const metadataKey = JSON.stringify([
+      metadata.first_name || "",
+      metadata.last_name || ""
+    ]);
+
+    if (profileUserId !== id ||
+        profileMetadataKey !== metadataKey) {
+
+      first.value = user
+        ? String(metadata.first_name || "") : "";
+
+      last.value = user
+        ? String(metadata.last_name || "") : "";
+
+      status.textContent = "";
+      profileUserId = id;
+      profileMetadataKey = metadataKey;
+    }
+
+    const recovering = Boolean(recoveryUserId);
+
+    form.hidden = !user || recovering;
+    form.style.display =
+      user && !recovering ? "" : "none";
+
+    email.textContent = recovering
+      ? "Complete password recovery first."
+      : user
+        ? user.email || "Signed in"
+        : "Sign in to manage your account.";
+
+    button.textContent = user
+      ? "Sign Out"
+      : "Sign In / Create Account";
+
+    button.disabled = profileSaving || recovering;
+    save.disabled = profileSaving || recovering;
+    first.disabled = profileSaving || recovering;
+    last.disabled = profileSaving || recovering;
+  }
+
+  function initAccountProfile() {
+    const form = $("gasgoProfileForm");
+    const button = $("gasgoProfileAccount");
+
+    if (!form || !button) return;
+
+    button.onclick = async () => {
+      if (profileSaving || recoveryUserId) return;
+      await accountAction();
+      renderAccountProfile();
+    };
+
+    form.onsubmit = async event => {
+      event.preventDefault();
+
+      if (!session?.user || profileSaving ||
+          authBusy || busy || recoveryUserId) return;
+
+      const id = session.user.id;
+      const status = $("gasgoProfileStatus");
+
+      const first = $("gasgoProfileFirstName")
+        .value.trim();
+
+      const last = $("gasgoProfileLastName")
+        .value.trim();
+
+      if (!first || !last ||
+          first.length > 60 || last.length > 60) {
+        status.textContent =
+          "Enter a valid first and last name.";
+        return;
+      }
+
+      profileSaving = true;
+      authBusy = true;
+      renderAccountProfile();
+
+      status.textContent = "Saving profile...";
+
+      try {
+        const {data, error} =
+          await client.auth.updateUser({
+            data: {
+              first_name: first,
+              last_name: last,
+              full_name: first + " " + last
+            }
+          });
+
+        if (error) throw error;
+
+        if (session?.user?.id !== id) return;
+
+        if (!data?.user || data.user.id !== id) {
+          throw new Error("Invalid user response");
+        }
+
+        applySession({
+          ...session,
+          user: data.user
+        });
+
+        renderAccountProfile();
+
+        status.textContent =
+          "Profile saved successfully.";
+
+      } catch {
+        if (session?.user?.id === id) {
+          status.textContent =
+            "Unable to save profile. Please retry.";
+        }
+      } finally {
+        profileSaving = false;
+        authBusy = false;
+        renderAccountProfile();
+      }
+    };
+
+    renderAccountProfile();
+  }
+
   function applySession(next) {
 
     const nextId = next?.user?.id || null;
@@ -48,6 +195,7 @@
 
     renderChat();
     updateSendButton();
+    renderAccountProfile();
   }
 
   /* GASGO ACCOUNT REGISTRATION V1 */
@@ -626,7 +774,7 @@
       return;
     }
 
-    if (!confirm("Sign out of GasGo AI?")) return;
+    if (!confirm("Sign out of GasGo?")) return;
 
     authBusy = true;
 
@@ -1796,6 +1944,14 @@
 
   loadChats();
 
+  if (document.readyState === "loading") {
+    document.addEventListener(
+      "DOMContentLoaded", initAccountProfile
+    );
+  } else {
+    initAccountProfile();
+  }
+
   client.auth.onAuthStateChange((event,next) => {
 
     applySession(next);
@@ -1804,6 +1960,7 @@
 
       setTimeout(() => {
         openPasswordRecovery(next.user.id);
+        renderAccountProfile();
       }, 0);
 
     }

@@ -1969,6 +1969,44 @@
 
 
 
+
+<article class="card" id="gasgo-account-profile">
+  <strong>GasGo Account</strong>
+
+  <p class="muted mt-8" id="gasgoProfileEmail">
+    Sign in to manage your account.
+  </p>
+
+  <form id="gasgoProfileForm" hidden>
+    <label for="gasgoProfileFirstName">First name</label>
+    <input id="gasgoProfileFirstName"
+      type="text" maxlength="60"
+      autocomplete="given-name" required
+      style="width:100%;margin:8px 0 14px;padding:12px">
+
+    <label for="gasgoProfileLastName">Last name</label>
+    <input id="gasgoProfileLastName"
+      type="text" maxlength="60"
+      autocomplete="family-name" required
+      style="width:100%;margin:8px 0 14px;padding:12px">
+
+    <button type="submit"
+      class="full-button"
+      id="gasgoProfileSave">
+      Save Profile
+    </button>
+  </form>
+
+  <p class="muted" id="gasgoProfileStatus"
+    role="status" aria-live="polite"></p>
+
+  <button type="button"
+    class="full-button"
+    id="gasgoProfileAccount">
+    Sign In / Create Account
+  </button>
+</article>
+
 <article class="card" id="gasgo-appearance">
     <strong>Appearance</strong>
 
@@ -2736,7 +2774,7 @@
 <script src="gasgo-ai-maintenance.js?v=0ca169c01fae"></script>
 <script src="gasgo-ai-health.js?v=7689cb64c806"></script>
 <script src="gasgo-ai-efficiency.js?v=0e1be50c7c46"></script>
-<script src="gasgo-ai.js?v=68b159f3e5c0"></script>
+<script src="gasgo-ai.js?v=dc4c30657665"></script>
 </body>
 
 </html>
