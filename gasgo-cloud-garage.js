@@ -1,0 +1,324 @@
+
+/* GASGO CLOUD GARAGE V1 */
+
+(() => {
+    "use strict";
+
+    const App = window.GasGoApp;
+
+    let client = null;
+    let userId = null;
+    let busy = false;
+    let generation = 0;
+
+    function status(message) {
+        const el = document.getElementById(
+            "gasgoCloudStatus"
+        );
+        if (el) el.textContent = message;
+    }
+
+    function valid(g) {
+        return g &&
+            g.version === 1 &&
+            Array.isArray(g.vehicles) &&
+            g.vehicles.every(v =>
+                v && typeof v.id === "string"
+            ) &&
+            new Set(g.vehicles.map(v => v.id)).size
+                === g.vehicles.length &&
+            (
+                g.vehicles.length === 0
+                    ? g.activeVehicleId == null
+                    : g.vehicles.some(v =>
+                        v.id === g.activeVehicleId
+                    )
+            );
+    }
+
+    function snapshot() {
+        return JSON.parse(
+            JSON.stringify(App.state.garage)
+        );
+    }
+
+    async function run(action) {
+        if (busy || !client || !userId) return;
+
+        const uid = userId;
+        const token = generation;
+        const db = client;
+
+        const current = () =>
+            uid === userId &&
+            token === generation;
+
+        busy = true;
+        render();
+
+        try {
+            status("Connecting to Cloud Garage...");
+
+            const {data, error} = await db
+                .from("gasgo_garages")
+                .select("garage,revision,updated_at")
+                .eq("user_id", uid)
+                .maybeSingle();
+
+            if (!current()) return;
+            if (error) throw error;
+
+            if (action === "backup") {
+                const garage = snapshot();
+
+                if (!valid(garage)) {
+                    throw new Error(
+                        "Invalid local garage."
+                    );
+                }
+
+                if (!window.confirm(
+                    "Save this device's garage to your account?" +
+                    (data
+                        ? " This replaces your previous cloud backup."
+                        : "")
+                )) {
+                    status("Backup cancelled.");
+                    return;
+                }
+
+                if (!current()) return;
+
+                let result;
+
+                if (data) {
+                    result = await db
+                        .from("gasgo_garages")
+                        .update({
+                            garage,
+                            revision: Number(data.revision) + 1,
+                            updated_at: new Date().toISOString()
+                        })
+                        .eq("user_id", uid)
+                        .eq("revision", data.revision)
+                        .select("revision")
+                        .single();
+                } else {
+                    result = await db
+                        .from("gasgo_garages")
+                        .insert({
+                            user_id: uid,
+                            garage,
+                            revision: 1
+                        })
+                        .select("revision")
+                        .single();
+                }
+
+                if (!current()) return;
+                if (result.error) throw result.error;
+
+                status("Garage backed up successfully.");
+            }
+
+            if (action === "restore") {
+                if (!data) {
+                    status("No cloud backup found.");
+                    return;
+                }
+
+                if (!valid(data.garage)) {
+                    throw new Error(
+                        "Invalid cloud garage."
+                    );
+                }
+
+                if (!window.confirm(
+                    "Restore your cloud garage? " +
+                    "This replaces the vehicles on this device."
+                )) {
+                    status("Restore cancelled.");
+                    return;
+                }
+
+                if (!current()) return;
+
+                const previous = snapshot();
+                const previousVehicle =
+                    App.state.vehicle;
+
+                const restored = JSON.parse(
+                    JSON.stringify(data.garage)
+                );
+
+                restored.purchasedSlots = Math.max(
+                    0,
+                    Math.floor(
+                        Number(restored.purchasedSlots) || 0
+                    )
+                );
+
+                const active = restored.vehicles.find(
+                    v => v.id === restored.activeVehicleId
+                );
+
+                const vehicle = active
+                    ? {...App.DEFAULT_VEHICLE, ...active}
+                    : {...App.DEFAULT_VEHICLE};
+
+                localStorage.setItem(
+                    "gasgoGarageRestoreBackupV1:" + uid,
+                    JSON.stringify({
+                        garage: previous,
+                        vehicle: previousVehicle
+                    })
+                );
+
+                const oldGarage = localStorage.getItem(
+                    App.STORAGE.garage
+                );
+                const oldVehicle = localStorage.getItem(
+                    App.STORAGE.vehicle
+                );
+
+                try {
+                    localStorage.setItem(
+                        App.STORAGE.garage,
+                        JSON.stringify(restored)
+                    );
+
+                    localStorage.setItem(
+                        App.STORAGE.vehicle,
+                        JSON.stringify(vehicle)
+                    );
+                } catch (error) {
+                    for (const [key, value] of [
+                        [App.STORAGE.garage, oldGarage],
+                        [App.STORAGE.vehicle, oldVehicle]
+                    ]) {
+                        if (value === null) {
+                            localStorage.removeItem(key);
+                        } else {
+                            localStorage.setItem(key, value);
+                        }
+                    }
+                    throw error;
+                }
+
+                App.state.garage = restored;
+                App.state.vehicle = vehicle;
+
+                App.refreshVehicleUI();
+                App.syncEnergyFilterToVehicle();
+                App.applyStationFilters();
+                App.renderDashboard();
+
+                status("Cloud garage restored.");
+            }
+
+        } catch (error) {
+            if (current()) {
+                console.error("Cloud Garage:", error);
+                status(
+                    "Cloud Garage error: " +
+                    (error.message || "Try again.")
+                );
+            }
+        } finally {
+            busy = false;
+            render();
+        }
+    }
+
+    function render() {
+        const panel = document.getElementById(
+            "gasgo-garage-list"
+        );
+
+        if (!panel) return;
+
+        let card = document.getElementById(
+            "gasgoCloudGarageCard"
+        );
+
+        if (!card) {
+            card = document.createElement("section");
+            card.id = "gasgoCloudGarageCard";
+            card.style.cssText =
+                "margin:16px 0;padding:16px;" +
+                "border:1px solid #22a66b;" +
+                "border-radius:16px;";
+
+            card.innerHTML = `
+                <h3>Cloud Garage</h3>
+                <p id="gasgoCloudStatus"
+                   class="muted"
+                   aria-live="polite">
+                </p>
+                <button type="button"
+                    id="gasgoCloudBackup"
+                    class="primary full-button mt-10">
+                    Back Up Garage
+                </button>
+                <button type="button"
+                    id="gasgoCloudRestore"
+                    class="secondary full-button mt-10">
+                    Restore Cloud Garage
+                </button>
+            `;
+
+            panel.after(card);
+
+            card.querySelector(
+                "#gasgoCloudBackup"
+            ).onclick = () => run("backup");
+
+            card.querySelector(
+                "#gasgoCloudRestore"
+            ).onclick = () => run("restore");
+        }
+
+        card.querySelectorAll("button").forEach(
+            button => {
+                button.disabled = !userId || busy;
+            }
+        );
+
+        const el = card.querySelector(
+            "#gasgoCloudStatus"
+        );
+
+        if (!userId) {
+            el.textContent =
+                "Sign in to use Cloud Garage.";
+        } else if (!el.textContent.trim() ||
+            el.textContent.includes("Sign in")) {
+            el.textContent =
+                "Connected. Back up or restore your vehicles.";
+        }
+    }
+
+    const original = App.renderGarageList;
+
+    App.renderGarageList = function (...args) {
+        const result = original.apply(this, args);
+        render();
+        return result;
+    };
+
+    window.GasGoCloudGarage = {
+        connect(db, session) {
+            const next = session?.user?.id || null;
+
+            if (next !== userId) {
+                generation++;
+                status("");
+            }
+
+            client = db;
+            userId = next;
+            render();
+        }
+    };
+
+})();

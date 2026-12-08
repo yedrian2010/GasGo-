@@ -176,6 +176,8 @@
   }
 
   function applySession(next) {
+    window.GasGoCloudGarage?.connect(client, next);
+
 
     const nextId = next?.user?.id || null;
 
