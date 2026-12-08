@@ -213,6 +213,7 @@
                 App.applyStationFilters();
                 App.renderDashboard();
 
+                storeAccount();
                 status("Cloud garage restored.");
             }
 
@@ -306,6 +307,97 @@
         return result;
     };
 
+
+    /* GASGO CLOUD GARAGE V2 - ACCOUNT STORAGE */
+
+    const emptyGarage = () => ({
+        version: 1,
+        activeVehicleId: null,
+        vehicles: [],
+        purchasedSlots: 0
+    });
+
+    const accountKey = id =>
+        "gasgoAccountGarageV2:" + (id || "guest");
+
+    let owner = localStorage.getItem(
+        "gasgoGarageOwnerV2"
+    ) || "guest";
+
+    function storeAccount() {
+        localStorage.setItem(
+            accountKey(owner),
+            JSON.stringify(snapshot())
+        );
+    }
+
+    function switchAccount(next) {
+        const target = next || "guest";
+
+        if (target === owner) return;
+
+        storeAccount();
+
+        const raw = localStorage.getItem(
+            accountKey(target)
+        );
+
+        const saved = raw
+            ? JSON.parse(raw)
+            : emptyGarage();
+
+        if (!valid(saved)) {
+            throw new Error(
+                "Invalid account garage."
+            );
+        }
+
+        const active = saved.vehicles.find(
+            v => v.id === saved.activeVehicleId
+        );
+
+        const vehicle = active
+            ? {...App.DEFAULT_VEHICLE, ...active}
+            : {...App.DEFAULT_VEHICLE};
+
+        localStorage.setItem(
+            App.STORAGE.garage,
+            JSON.stringify(saved)
+        );
+
+        localStorage.setItem(
+            App.STORAGE.vehicle,
+            JSON.stringify(vehicle)
+        );
+
+        owner = target;
+
+        localStorage.setItem(
+            "gasgoGarageOwnerV2",
+            owner
+        );
+
+        App.state.garage = saved;
+        App.state.vehicle = vehicle;
+
+        App.refreshVehicleUI();
+        App.syncEnergyFilterToVehicle();
+        App.applyStationFilters();
+        App.renderDashboard();
+    }
+
+    const accountOriginalSave = App.saveGarage;
+
+    App.saveGarage = function (...args) {
+        const result = accountOriginalSave.apply(
+            this, args
+        );
+
+        if (result) storeAccount();
+
+        return result;
+    };
+
     window.GasGoCloudGarage = {
         connect(db, session) {
             const next = session?.user?.id || null;
@@ -315,8 +407,23 @@
                 status("");
             }
 
+
+            try {
+                switchAccount(next);
+            } catch (error) {
+                console.error(
+                    "Garage account switch:", error
+                );
+                client = null;
+                userId = null;
+                render();
+                status("Unable to switch garage account.");
+                return;
+            }
+
             client = db;
             userId = next;
+
             render();
         }
     };
