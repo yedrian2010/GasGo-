@@ -43,7 +43,8 @@
     }
 
     async function run(action) {
-        if (busy || !client || !userId) return;
+        if (busy || !client || !userId ||
+            owner !== userId) return;
 
         const uid = userId;
         const token = generation;
@@ -68,7 +69,26 @@
             if (!current()) return;
             if (error) throw error;
 
-            if (action === "backup") {
+            if (action === "backup" ||
+                action === "auto") {
+
+                const automatic = action === "auto";
+                const meta = syncMeta(uid);
+
+                if (automatic && owner !== uid) return;
+
+                if (automatic && data &&
+                    String(meta.revision) !==
+                    String(data.revision)) {
+                    status("Cloud conflict. Restore or back up manually.");
+                    return;
+                }
+
+                if (automatic && !data &&
+                    meta.revision != null) {
+                    status("Cloud backup missing. Sync paused.");
+                    return;
+                }
                 const garage = snapshot();
 
                 if (!valid(garage)) {
@@ -77,7 +97,7 @@
                     );
                 }
 
-                if (!window.confirm(
+                if (!automatic && !window.confirm(
                     "Save this device's garage to your account?" +
                     (data
                         ? " This replaces your previous cloud backup."
@@ -118,7 +138,20 @@
                 if (!current()) return;
                 if (result.error) throw result.error;
 
-                status("Garage backed up successfully.");
+                const changed =
+                    JSON.stringify(snapshot()) !==
+                    JSON.stringify(garage);
+
+                saveSyncMeta(uid, {
+                    revision: result.data.revision,
+                    dirty: changed
+                });
+
+                status(automatic
+                    ? "Garage synchronized."
+                    : "Garage backed up successfully.");
+
+                if (changed) queueAutoSync();
             }
 
             if (action === "restore") {
@@ -214,6 +247,11 @@
                 App.renderDashboard();
 
                 storeAccount();
+                saveSyncMeta(uid, {
+                    revision: data.revision,
+                    dirty: false
+                });
+
                 status("Cloud garage restored.");
             }
 
@@ -393,16 +431,92 @@
             this, args
         );
 
-        if (result) storeAccount();
+        if (result) {
+            storeAccount();
+            markGarageDirty();
+        }
 
         return result;
     };
+
+
+    /* GASGO AUTO SYNC V2 */
+
+    let autoTimer = null;
+
+    const syncKey = uid =>
+        "gasgoGarageAutoSyncV2:" + uid;
+
+    function syncMeta(uid) {
+        try {
+            return JSON.parse(
+                localStorage.getItem(syncKey(uid))
+            ) || {};
+        } catch {
+            return {};
+        }
+    }
+
+    function saveSyncMeta(uid, meta) {
+        localStorage.setItem(
+            syncKey(uid),
+            JSON.stringify(meta)
+        );
+    }
+
+    function queueAutoSync(delay = 1500) {
+        clearTimeout(autoTimer);
+
+        if (!userId || owner !== userId) return;
+
+        autoTimer = setTimeout(() => {
+            if (!userId || owner !== userId) return;
+
+            if (!syncMeta(userId).dirty) return;
+
+            if (!navigator.onLine) {
+                status("Offline. Changes saved locally.");
+                return;
+            }
+
+            if (busy) {
+                queueAutoSync(1000);
+                return;
+            }
+
+            run("auto");
+        }, delay);
+    }
+
+    function markGarageDirty() {
+        if (!userId || owner !== userId) return;
+
+        saveSyncMeta(userId, {
+            ...syncMeta(userId),
+            dirty: true
+        });
+
+        status("Changes pending sync.");
+        queueAutoSync();
+    }
+
+    window.addEventListener("online", () => {
+        queueAutoSync(500);
+    });
+
+    window.addEventListener("offline", () => {
+        if (userId) {
+            status("Offline. Garage saved locally.");
+        }
+    });
+
 
     window.GasGoCloudGarage = {
         connect(db, session) {
             const next = session?.user?.id || null;
 
             if (next !== userId) {
+                clearTimeout(autoTimer);
                 generation++;
                 status("");
             }
@@ -423,6 +537,10 @@
 
             client = db;
             userId = next;
+
+            if (userId && syncMeta(userId).dirty) {
+                queueAutoSync();
+            }
 
             render();
         }
