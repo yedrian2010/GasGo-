@@ -11,6 +11,38 @@
     let busy = false;
     let generation = 0;
 
+    /* GASGO AUTO RESTORE V2 */
+
+    let restoreTimer = null;
+    let applyingCloudGarage = false;
+
+    function queueCloudCheck(delay = 500) {
+        clearTimeout(restoreTimer);
+
+        if (!userId || owner !== userId) return;
+
+        const uid = userId;
+        const token = generation;
+
+        restoreTimer = setTimeout(() => {
+            if (uid !== userId ||
+                token !== generation ||
+                owner !== uid) return;
+
+            if (!navigator.onLine) {
+                status("Offline. Garage available locally.");
+                return;
+            }
+
+            if (busy) {
+                queueCloudCheck(1000);
+                return;
+            }
+
+            run("check");
+        }, delay);
+    }
+
     function status(message) {
         const el = document.getElementById(
             "gasgoCloudStatus"
@@ -53,6 +85,8 @@
         const current = () =>
             uid === userId &&
             token === generation;
+
+        const initialGarage = JSON.stringify(snapshot());
 
         busy = true;
         render();
@@ -154,7 +188,56 @@
                 if (changed) queueAutoSync();
             }
 
-            if (action === "restore") {
+            if (action === "check") {
+                const meta = syncMeta(uid);
+                const local = snapshot();
+
+                if (meta.dirty ||
+                    JSON.stringify(local) !== initialGarage) {
+                    if (meta.dirty) {
+                        queueAutoSync();
+                    }
+                    status("Local changes protected.");
+                    return;
+                }
+
+                if (!data) {
+                    if (meta.revision != null) {
+                        status("Cloud backup missing. Local garage protected.");
+                    } else {
+                        status("No cloud backup. Local garage available.");
+                    }
+                    return;
+                }
+
+                if (!valid(data.garage)) {
+                    status("Invalid cloud garage. Local data protected.");
+                    return;
+                }
+
+                if (meta.revision != null &&
+                    Number(data.revision) <
+                    Number(meta.revision)) {
+                    status("Cloud revision is older. Local garage protected.");
+                    return;
+                }
+
+                if (String(meta.revision) ===
+                    String(data.revision)) {
+                    status("Garage synchronized.");
+                    return;
+                }
+
+                if (meta.revision == null &&
+                    (local.vehicles.length > 0 ||
+                     Number(local.purchasedSlots || 0) > 0)) {
+                    status("Existing local garage. Restore or back up manually.");
+                    return;
+                }
+            }
+
+            if (action === "restore" ||
+                action === "check") {
                 if (!data) {
                     status("No cloud backup found.");
                     return;
@@ -166,7 +249,8 @@
                     );
                 }
 
-                if (!window.confirm(
+                if (action === "restore" &&
+                    !window.confirm(
                     "Restore your cloud garage? " +
                     "This replaces the vehicles on this device."
                 )) {
@@ -238,13 +322,19 @@
                     throw error;
                 }
 
-                App.state.garage = restored;
-                App.state.vehicle = vehicle;
+                applyingCloudGarage = true;
 
-                App.refreshVehicleUI();
-                App.syncEnergyFilterToVehicle();
-                App.applyStationFilters();
-                App.renderDashboard();
+                try {
+                    App.state.garage = restored;
+                    App.state.vehicle = vehicle;
+
+                    App.refreshVehicleUI();
+                    App.syncEnergyFilterToVehicle();
+                    App.applyStationFilters();
+                    App.renderDashboard();
+                } finally {
+                    applyingCloudGarage = false;
+                }
 
                 storeAccount();
                 saveSyncMeta(uid, {
@@ -252,7 +342,9 @@
                     dirty: false
                 });
 
-                status("Cloud garage restored.");
+                status(action === "check"
+                    ? "Cloud garage restored automatically."
+                    : "Cloud garage restored.");
             }
 
         } catch (error) {
@@ -433,7 +525,9 @@
 
         if (result) {
             storeAccount();
-            markGarageDirty();
+            if (!applyingCloudGarage) {
+                markGarageDirty();
+            }
         }
 
         return result;
@@ -501,7 +595,7 @@
     }
 
     window.addEventListener("online", () => {
-        queueAutoSync(500);
+        queueCloudCheck(500);
     });
 
     window.addEventListener("offline", () => {
@@ -515,7 +609,10 @@
         connect(db, session) {
             const next = session?.user?.id || null;
 
-            if (next !== userId) {
+            const accountChanged = next !== userId;
+
+            if (accountChanged) {
+                clearTimeout(restoreTimer);
                 clearTimeout(autoTimer);
                 generation++;
                 status("");
@@ -538,11 +635,11 @@
             client = db;
             userId = next;
 
-            if (userId && syncMeta(userId).dirty) {
-                queueAutoSync();
-            }
-
             render();
+
+            if (userId && accountChanged) {
+                queueCloudCheck();
+            }
         }
     };
 
