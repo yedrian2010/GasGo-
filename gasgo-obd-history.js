@@ -26,6 +26,10 @@
 
   function write(records) {
     try {
+      if (window.GasGoCloudDiagnostics) {
+        return window.GasGoCloudDiagnostics.saveLocal(records);
+      }
+
       localStorage.setItem(
         KEY,
         JSON.stringify(records)
