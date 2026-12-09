@@ -180,6 +180,7 @@
     window.GasGoCloudMaintenance?.connect(client, next);
     window.GasGoCloudDiagnostics?.connect(client, next);
     window.GasGoCloudGarage?.connect(client, next);
+    window.GasGoFuelBudget?.connect(client, next);
 
 
     const nextId = next?.user?.id || null;
