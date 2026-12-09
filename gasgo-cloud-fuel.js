@@ -91,6 +91,87 @@
         App.renderDashboard();
     }
 
+
+    /* GASGO CLOUD FUEL LOG V2 */
+
+    let syncTimer = null;
+    let applyingCloud = false;
+
+    const metaKey = uid =>
+        "gasgoFuelSyncMetaV2:" + uid;
+
+    function readMeta(uid) {
+        try {
+            return JSON.parse(
+                localStorage.getItem(metaKey(uid))
+            ) || {};
+        } catch {
+            return {};
+        }
+    }
+
+    function writeMeta(uid, meta) {
+        localStorage.setItem(
+            metaKey(uid),
+            JSON.stringify(meta)
+        );
+    }
+
+    function queueSync(delay = 1500) {
+        clearTimeout(syncTimer);
+
+        if (!userId || owner !== userId) return;
+
+        const uid = userId;
+        const token = generation;
+
+        syncTimer = setTimeout(() => {
+            if (uid !== userId ||
+                token !== generation ||
+                owner !== uid) return;
+
+            if (!navigator.onLine) {
+                status("Offline. Fuel history saved locally.");
+                return;
+            }
+
+            if (busy) {
+                queueSync(1000);
+                return;
+            }
+
+            run(readMeta(uid).dirty
+                ? "auto"
+                : "check");
+
+        }, delay);
+    }
+
+    function markDirty() {
+        if (applyingCloud ||
+            !userId ||
+            owner !== userId) return;
+
+        writeMeta(userId, {
+            ...readMeta(userId),
+            dirty: true
+        });
+
+        status("Fuel changes pending sync.");
+        queueSync();
+    }
+
+    window.addEventListener("online", () => {
+        queueSync(500);
+    });
+
+    window.addEventListener("offline", () => {
+        if (userId) {
+            status("Offline. Fuel history available locally.");
+        }
+    });
+
+
     const originalSave = App.saveStorage;
 
     App.saveStorage = function(key, value) {
@@ -99,6 +180,7 @@
         if (result && key === storageKey) {
             try {
                 storeAccount(value);
+                markDirty();
             } catch (error) {
                 console.error("Fuel account storage:", error);
                 status("Account storage failed.");
@@ -137,7 +219,7 @@
             panel.innerHTML = `
                 <strong>Cloud Fuel Log</strong>
                 <p style="font-size:12px;opacity:.7">
-                    Back up and restore your fuel history.
+                    Automatically sync and restore your fuel history.
                 </p>
                 <p id="gasgoCloudFuelStatus"
                    role="status"
@@ -194,6 +276,8 @@
             owner === uid &&
             generation === token;
 
+        const initialLogs = JSON.stringify(snapshot());
+
         busy = true;
         render();
 
@@ -209,14 +293,78 @@
             if (!current()) return;
             if (error) throw error;
 
-            if (action === "backup") {
+            const meta = readMeta(uid);
+
+            if (action === "check") {
+                const local = snapshot();
+
+                if (meta.dirty ||
+                    JSON.stringify(local) !== initialLogs) {
+                    status("Local fuel changes protected.");
+
+                    if (meta.dirty) queueSync();
+
+                    return;
+                }
+
+                if (!data) {
+                    status(meta.revision != null
+                        ? "Cloud history missing. Local data protected."
+                        : "No cloud fuel history found.");
+                    return;
+                }
+
+                if (!valid(data.fuel_logs)) {
+                    status("Invalid cloud fuel history.");
+                    return;
+                }
+
+                if (meta.revision != null &&
+                    Number(data.revision) <
+                    Number(meta.revision)) {
+                    status("Older cloud revision. Local data protected.");
+                    return;
+                }
+
+                if (String(meta.revision) ===
+                    String(data.revision)) {
+                    status("Fuel history synchronized.");
+                    return;
+                }
+
+                if (meta.revision == null &&
+                    local.length > 0) {
+                    status("Existing local history. Restore or back up manually.");
+                    return;
+                }
+            }
+
+            if (action === "backup" ||
+                action === "auto") {
+
+                const automatic = action === "auto";
+
+                if (automatic && !meta.dirty) return;
+
+                if (automatic && data &&
+                    String(meta.revision) !==
+                    String(data.revision)) {
+                    status("Fuel cloud conflict. Restore or back up manually.");
+                    return;
+                }
+
+                if (automatic && !data &&
+                    meta.revision != null) {
+                    status("Cloud history missing. Sync paused.");
+                    return;
+                }
                 const logs = snapshot();
 
                 if (!valid(logs)) {
                     throw new Error("Invalid local fuel history");
                 }
 
-                if (!window.confirm(
+                if (!automatic && !window.confirm(
                     "Replace your cloud fuel history with " +
                     logs.length + " local records?"
                 )) {
@@ -260,10 +408,26 @@
                     return;
                 }
 
-                status("Fuel history backed up successfully.");
+                const changed =
+                    JSON.stringify(snapshot()) !==
+                    JSON.stringify(logs);
+
+                writeMeta(uid, {
+                    revision: result.data.revision,
+                    dirty: changed
+                });
+
+                status(changed
+                    ? "More fuel changes pending."
+                    : automatic
+                        ? "Fuel history synchronized."
+                        : "Fuel history backed up successfully.");
+
+                if (changed) queueSync();
             }
 
-            if (action === "restore") {
+            if (action === "restore" ||
+                action === "check") {
                 if (!data) {
                     status("No cloud fuel history found.");
                     return;
@@ -273,7 +437,8 @@
                     throw new Error("Invalid cloud fuel history");
                 }
 
-                if (!window.confirm(
+                if (action === "restore" &&
+                    !window.confirm(
                     "Replace local fuel history with " +
                     data.fuel_logs.length + " cloud records?"
                 )) {
@@ -292,10 +457,24 @@
                     JSON.stringify(data.fuel_logs)
                 );
 
-                storeAccount(logs);
-                applyLogs(logs);
+                applyingCloud = true;
 
-                status("Cloud fuel history restored.");
+                try {
+                    storeAccount(logs);
+                    applyLogs(logs);
+
+                    writeMeta(uid, {
+                        revision: data.revision,
+                        dirty: false
+                    });
+
+                } finally {
+                    applyingCloud = false;
+                }
+
+                status(action === "check"
+                    ? "Cloud fuel history restored automatically."
+                    : "Cloud fuel history restored.");
             }
 
         } catch (error) {
@@ -321,7 +500,12 @@
         connect(db, session) {
             const next = session?.user?.id || null;
 
-            if (next !== userId) generation++;
+            const accountChanged = next !== userId;
+
+            if (accountChanged) {
+                generation++;
+                clearTimeout(syncTimer);
+            }
 
             try {
                 switchAccount(next);
@@ -334,6 +518,10 @@
                 status(userId
                     ? "Cloud fuel history ready."
                     : "Sign in to use cloud storage.");
+
+                if (userId && accountChanged) {
+                    queueSync(700);
+                }
 
             } catch (error) {
                 client = null;
