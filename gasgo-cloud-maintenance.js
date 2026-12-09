@@ -1,5 +1,5 @@
 
-/* GASGO CLOUD MAINTENANCE V1 */
+/* GASGO CLOUD MAINTENANCE V2 */
 
 (() => {
     "use strict";
@@ -14,6 +14,86 @@
     let generation = 0;
     let busy = false;
     let message = "";
+    let syncTimer = null;
+    let applyingCloud = false;
+
+    const metaKey = uid =>
+        "gasgoMaintenanceSyncMetaV2:" + uid;
+
+    function readMeta(uid) {
+        try {
+            return JSON.parse(
+                localStorage.getItem(metaKey(uid))
+            ) || {revision: null, dirty: false};
+        } catch {
+            return {revision: null, dirty: false};
+        }
+    }
+
+    function writeMeta(uid, meta) {
+        localStorage.setItem(
+            metaKey(uid),
+            JSON.stringify(meta)
+        );
+    }
+
+    function hasData(data) {
+        return data.records.length > 0 ||
+            Object.keys(data.odometers).length > 0;
+    }
+
+    function queueSync(delay = 1500) {
+        clearTimeout(syncTimer);
+
+        if (!userId || owner !== userId) return;
+
+        const uid = userId;
+        const token = generation;
+
+        syncTimer = setTimeout(() => {
+            if (uid !== userId ||
+                token !== generation ||
+                owner !== uid) return;
+
+            if (!navigator.onLine) {
+                status("Offline. Maintenance available locally.");
+                return;
+            }
+
+            if (busy) {
+                queueSync();
+                return;
+            }
+
+            run(readMeta(uid).dirty ? "auto" : "check");
+        }, delay);
+    }
+
+    function markDirty() {
+        if (applyingCloud || !userId ||
+            owner !== userId) return;
+
+        const meta = readMeta(userId);
+
+        writeMeta(userId, {
+            ...meta,
+            dirty: true
+        });
+
+        status(navigator.onLine
+            ? "Maintenance changes pending..."
+            : "Offline. Maintenance changes saved locally.");
+
+        queueSync();
+    }
+
+    window.addEventListener("online", () => {
+        queueSync(500);
+    });
+
+    window.addEventListener("offline", () => {
+        status("Offline. Maintenance available locally.");
+    });
 
     const empty = () => ({
         records: [],
@@ -145,6 +225,7 @@
         if (result) {
             try {
                 storeAccount();
+                markDirty();
             } catch (error) {
                 console.error(
                     "Maintenance account storage:",
@@ -183,8 +264,8 @@
                 <h3>Cloud Maintenance</h3>
 
                 <p class="muted">
-                    Back up and restore your service
-                    history and mileage.
+                    Automatically sync and restore your
+                    service history and mileage.
                 </p>
 
                 <p id="gasgoCloudMaintenanceStatus"
@@ -264,8 +345,62 @@
             if (!current()) return;
             if (error) throw error;
 
-            if (action === "backup") {
+            const meta = readMeta(uid);
+
+            if (action === "check") {
+                if (meta.dirty ||
+                    JSON.stringify(snapshot()) !== initial) {
+                    status("Local maintenance changes protected.");
+                    return;
+                }
+
+                if (!data) {
+                    status("No cloud maintenance found.");
+                    return;
+                }
+
+                if (!valid(data.maintenance)) {
+                    throw new Error("Invalid cloud maintenance.");
+                }
+
+                const remoteRevision = Number(data.revision);
+
+                if (meta.revision !== null) {
+                    const localRevision = Number(meta.revision);
+
+                    if (remoteRevision === localRevision) {
+                        status("Maintenance synchronized.");
+                        return;
+                    }
+
+                    if (remoteRevision < localRevision) {
+                        status("Maintenance cloud conflict. Restore or back up manually.");
+                        return;
+                    }
+                } else if (hasData(snapshot())) {
+                    status("Existing local maintenance. Restore or back up manually.");
+                    return;
+                }
+            }
+
+            if (action === "backup" || action === "auto") {
                 const maintenance = snapshot();
+
+                if (action === "auto") {
+                    if (!meta.dirty) return;
+
+                    if (
+                        (data && (
+                            meta.revision === null ||
+                            Number(data.revision) !==
+                            Number(meta.revision)
+                        )) ||
+                        (!data && meta.revision !== null)
+                    ) {
+                        status("Maintenance cloud conflict. Restore or back up manually.");
+                        return;
+                    }
+                }
 
                 if (!valid(maintenance)) {
                     throw new Error(
@@ -273,7 +408,7 @@
                     );
                 }
 
-                if (!window.confirm(
+                if (action === "backup" && !window.confirm(
                     "Back up your maintenance history " +
                     "and mileage?" +
                     (data
@@ -317,15 +452,25 @@
                 if (!current()) return;
                 if (result.error) throw result.error;
 
-                status(
-                    JSON.stringify(snapshot()) ===
-                    JSON.stringify(maintenance)
-                        ? "Maintenance backed up successfully."
-                        : "Backup saved. New local changes remain."
-                );
+                const changed =
+                    JSON.stringify(snapshot()) !==
+                    JSON.stringify(maintenance);
+
+                writeMeta(uid, {
+                    revision: Number(result.data.revision),
+                    dirty: changed
+                });
+
+                status(changed
+                    ? "Backup saved. New local changes remain."
+                    : action === "auto"
+                        ? "Maintenance synchronized."
+                        : "Maintenance backed up successfully.");
+
+                if (changed) queueSync();
             }
 
-            if (action === "restore") {
+            if (action === "restore" || action === "check") {
                 if (!data) {
                     status("No cloud maintenance found.");
                     return;
@@ -342,7 +487,12 @@
                     return;
                 }
 
-                if (!window.confirm(
+                if (action === "check" && readMeta(uid).dirty) {
+                    status("Local maintenance changes protected.");
+                    return;
+                }
+
+                if (action === "restore" && !window.confirm(
                     "Restore your cloud maintenance? " +
                     "This replaces local service history and mileage."
                 )) {
@@ -357,9 +507,22 @@
                     JSON.stringify(snapshot())
                 );
 
-                applyData(data.maintenance);
+                applyingCloud = true;
 
-                status("Cloud maintenance restored.");
+                try {
+                    applyData(data.maintenance);
+
+                    writeMeta(uid, {
+                        revision: Number(data.revision),
+                        dirty: false
+                    });
+                } finally {
+                    applyingCloud = false;
+                }
+
+                status(action === "check"
+                    ? "Cloud maintenance restored automatically."
+                    : "Cloud maintenance restored.");
             }
 
         } catch (error) {
@@ -396,8 +559,11 @@
         connect(db, session) {
             const next = session?.user?.id || null;
 
-            if (next !== userId) {
+            const accountChanged = next !== userId;
+
+            if (accountChanged) {
                 generation++;
+                clearTimeout(syncTimer);
             }
 
             try {
@@ -411,6 +577,10 @@
                     : "Sign in to use cloud storage.");
 
                 render();
+
+                if (userId && accountChanged) {
+                    queueSync(700);
+                }
 
             } catch (error) {
                 client = null;
