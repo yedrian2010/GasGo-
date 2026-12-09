@@ -1,5 +1,5 @@
 
-/* GASGO CLOUD DIAGNOSTICS V1 */
+/* GASGO CLOUD DIAGNOSTICS V2 */
 
 (() => {
     "use strict";
@@ -15,6 +15,82 @@
     let busy = false;
     let message = "";
     let blocked = false;
+    let syncTimer = null;
+
+    const metaKey = uid =>
+        "gasgoDiagnosticsSyncMetaV2:" + uid;
+
+    function readMeta(uid) {
+        try {
+            return JSON.parse(
+                localStorage.getItem(metaKey(uid))
+            ) || {revision: null, dirty: false};
+        } catch {
+            return {revision: null, dirty: false};
+        }
+    }
+
+    function writeMeta(uid, meta) {
+        localStorage.setItem(
+            metaKey(uid),
+            JSON.stringify(meta)
+        );
+    }
+
+    function queueSync(delay = 1500) {
+        clearTimeout(syncTimer);
+
+        if (blocked || !userId ||
+            owner !== userId) return;
+
+        const uid = userId;
+        const token = generation;
+
+        syncTimer = setTimeout(() => {
+            if (blocked ||
+                uid !== userId ||
+                token !== generation ||
+                owner !== uid) return;
+
+            if (!navigator.onLine) {
+                status("Offline. Diagnostics available locally.");
+                return;
+            }
+
+            if (busy) {
+                queueSync();
+                return;
+            }
+
+            run(readMeta(uid).dirty ? "auto" : "check");
+        }, delay);
+    }
+
+    function markDirty() {
+        if (blocked || !userId ||
+            owner !== userId) return;
+
+        const meta = readMeta(userId);
+
+        writeMeta(userId, {
+            ...meta,
+            dirty: true
+        });
+
+        status(navigator.onLine
+            ? "Diagnostic changes pending..."
+            : "Offline. Diagnostic changes saved locally.");
+
+        queueSync();
+    }
+
+    window.addEventListener("online", () => {
+        queueSync(500);
+    });
+
+    window.addEventListener("offline", () => {
+        status("Offline. Diagnostics available locally.");
+    });
 
     const accountKey = id =>
         "gasgoAccountDiagnosticsV1:" + id;
@@ -106,6 +182,7 @@
         if (blocked) return false;
 
         try {
+            markDirty();
             persist(records);
             return true;
         } catch (error) {
@@ -168,8 +245,8 @@
                 <h3>Cloud Diagnostics</h3>
 
                 <p class="muted">
-                    Back up and restore your vehicle
-                    diagnostic history.
+                    Automatically sync and restore your
+                    vehicle diagnostic history.
                 </p>
 
                 <p id="gasgoCloudDiagnosticsStatus"
@@ -254,10 +331,64 @@
             if (!current()) return;
             if (error) throw error;
 
-            if (action === "backup") {
+            const meta = readMeta(uid);
+
+            if (action === "check") {
+                if (meta.dirty ||
+                    JSON.stringify(snapshot()) !== initial) {
+                    status("Local diagnostic changes protected.");
+                    return;
+                }
+
+                if (!data) {
+                    status("No cloud diagnostics found.");
+                    return;
+                }
+
+                if (!valid(data.diagnostics)) {
+                    throw new Error("Invalid cloud diagnostic history.");
+                }
+
+                const remoteRevision = Number(data.revision);
+
+                if (meta.revision !== null) {
+                    const localRevision = Number(meta.revision);
+
+                    if (remoteRevision === localRevision) {
+                        status("Diagnostics synchronized.");
+                        return;
+                    }
+
+                    if (remoteRevision < localRevision) {
+                        status("Diagnostics cloud conflict. Restore or back up manually.");
+                        return;
+                    }
+                } else if (snapshot().length > 0) {
+                    status("Existing local diagnostics. Restore or back up manually.");
+                    return;
+                }
+            }
+
+            if (action === "backup" || action === "auto") {
                 const diagnostics = snapshot();
 
-                if (!window.confirm(
+                if (action === "auto") {
+                    if (!meta.dirty) return;
+
+                    if (
+                        (data && (
+                            meta.revision === null ||
+                            Number(data.revision) !==
+                            Number(meta.revision)
+                        )) ||
+                        (!data && meta.revision !== null)
+                    ) {
+                        status("Diagnostics cloud conflict. Restore or back up manually.");
+                        return;
+                    }
+                }
+
+                if (action === "backup" && !window.confirm(
                     "Back up your diagnostic history?" +
                     (data
                         ? " This replaces your previous cloud backup."
@@ -300,15 +431,25 @@
                 if (!current()) return;
                 if (result.error) throw result.error;
 
-                status(
-                    JSON.stringify(snapshot()) ===
-                    JSON.stringify(diagnostics)
-                        ? "Diagnostics backed up successfully."
-                        : "Backup saved. New local changes remain."
-                );
+                const changed =
+                    JSON.stringify(snapshot()) !==
+                    JSON.stringify(diagnostics);
+
+                writeMeta(uid, {
+                    revision: Number(result.data.revision),
+                    dirty: changed
+                });
+
+                status(changed
+                    ? "Backup saved. New local changes remain."
+                    : action === "auto"
+                        ? "Diagnostics synchronized."
+                        : "Diagnostics backed up successfully.");
+
+                if (changed) queueSync();
             }
 
-            if (action === "restore") {
+            if (action === "restore" || action === "check") {
                 if (!data) {
                     status("No cloud diagnostics found.");
                     return;
@@ -325,7 +466,12 @@
                     return;
                 }
 
-                if (!window.confirm(
+                if (action === "check" && readMeta(uid).dirty) {
+                    status("Local diagnostic changes protected.");
+                    return;
+                }
+
+                if (action === "restore" && !window.confirm(
                     "Restore your cloud diagnostics? " +
                     "This replaces your local diagnostic history."
                 )) {
@@ -347,9 +493,16 @@
 
                 persist(data.diagnostics);
 
+                writeMeta(uid, {
+                    revision: Number(data.revision),
+                    dirty: false
+                });
+
                 refresh();
 
-                status("Cloud diagnostics restored.");
+                status(action === "check"
+                    ? "Cloud diagnostics restored automatically."
+                    : "Cloud diagnostics restored.");
             }
 
         } catch (error) {
@@ -388,8 +541,11 @@
         connect(db, session) {
             const next = session?.user?.id || null;
 
-            if (next !== userId) {
+            const accountChanged = next !== userId;
+
+            if (accountChanged) {
                 generation++;
+                clearTimeout(syncTimer);
             }
 
             try {
@@ -405,7 +561,12 @@
 
                 refresh();
 
+                if (userId && accountChanged) {
+                    queueSync(700);
+                }
+
             } catch (error) {
+                clearTimeout(syncTimer);
                 generation++;
                 client = null;
                 userId = null;
