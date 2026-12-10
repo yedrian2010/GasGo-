@@ -238,7 +238,7 @@
                 </div>
             `;
 
-            list.before(panel);
+            document.getElementById("settings-cloud-fuel").append(panel);
 
             panel.querySelectorAll("button").forEach(button => {
                 button.style.cssText =

@@ -398,7 +398,7 @@
                 </button>
             `;
 
-            panel.after(card);
+            document.getElementById("settings-cloud-garage").append(card);
 
             card.querySelector(
                 "#gasgoCloudBackup"

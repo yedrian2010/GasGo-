@@ -270,7 +270,7 @@
                 "gasgoCloudMaintenancePanel"
             );
 
-            (maintenance || list).after(panel);
+            document.getElementById("settings-cloud-diagnostics").append(panel);
 
             panel.querySelectorAll("button")
                 .forEach(button => {

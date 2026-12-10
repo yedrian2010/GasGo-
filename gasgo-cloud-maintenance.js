@@ -285,7 +285,7 @@
                 </button>
             `;
 
-            list.after(panel);
+            document.getElementById("settings-cloud-maintenance").append(panel);
 
             panel.querySelectorAll("button")
                 .forEach(button => {

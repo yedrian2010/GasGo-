@@ -2430,3 +2430,121 @@ input[type="range"]::-moz-range-thumb {
     }
 
 }
+
+
+/* GASGO SETTINGS V1 */
+
+#screen-settings .section-title {
+    margin-top: 24px;
+    margin-bottom: 12px;
+}
+
+#screen-settings .gasgo-settings-detail {
+    margin-bottom: 10px;
+    overflow: hidden;
+}
+
+#screen-settings summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    font-weight: 800;
+    list-style: none;
+    min-height: 30px;
+}
+
+#screen-settings summary::-webkit-details-marker {
+    display: none;
+}
+
+#screen-settings summary::after {
+    content: "›";
+    font-size: 24px;
+    color: var(--green);
+    transition: transform .2s ease;
+}
+
+#screen-settings details[open] summary::after {
+    transform: rotate(90deg);
+}
+
+#screen-settings details[open] summary {
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+#gasgo-settings-cloud details > div > section,
+#gasgo-settings-cloud details > div > article,
+#gasgoSettingsBudgetCloud {
+    border: 0 !important;
+    margin: 12px 0 0 !important;
+    padding: 0 !important;
+}
+
+#gasgo-settings-cloud details > div > section > h3:first-child,
+#gasgo-settings-cloud details > div > article > h3:first-child,
+#gasgoSettingsBudgetCloud > strong:first-child {
+    display: none;
+}
+
+#gasgo-account-profile input {
+    appearance: none;
+    -webkit-appearance: none;
+    background: transparent;
+    color: inherit;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    font: inherit;
+    box-sizing: border-box;
+}
+
+#gasgoProfileSave,
+#gasgoProfileAccount {
+    appearance: none;
+    -webkit-appearance: none;
+    display: block;
+    width: 100%;
+    min-height: 46px;
+    padding: 12px;
+    margin-top: 12px;
+    border-radius: 12px;
+    font: inherit;
+    font-weight: 800;
+    cursor: pointer;
+}
+
+#gasgoProfileSave {
+    background: var(--green);
+    color: #07140c;
+    border: 0;
+}
+
+#gasgoProfileAccount {
+    background: transparent;
+    color: inherit;
+    border: 1px solid var(--border);
+}
+
+#gasgoProfileSave:disabled,
+#gasgoProfileAccount:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.bottom .nav {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+@media (max-width: 380px) {
+    .bottom .nav {
+        font-size: 8px;
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .bottom .nav span {
+        font-size: 17px;
+    }
+}

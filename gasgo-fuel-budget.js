@@ -1001,7 +1001,13 @@
             cloud.append(button);
         }
 
-        panel.append(cloud);
+
+        cloud.id = "gasgoSettingsBudgetCloud";
+
+        document.getElementById(
+            "settings-cloud-budget"
+        ).replaceChildren(cloud);
+
 
     }
 
